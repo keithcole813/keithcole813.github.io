@@ -1223,8 +1223,91 @@ function zeusSurf(p, x) { return p.y + (p.sink || 0) + 6 + (p.tilt ? Math.sin(p.
 function zeusDeckAt(x, pref) { let best = null, bd = 1e18; for (const p of plats) { if (p.gone || p.dropping || p.flipOff) continue; if (x < p.x - 2 || x > p.x + p.len + 2) continue; if (p === pref) return p; const d = Math.abs(zeusSurf(p, x) - ZS.planeY); if (d < bd) { bd = d; best = p; } } return best; }   /* DEV FORK 107: the solid deck under a point, preferring the surface nearest his current ground plane */
 function zeusLeapFrame(t) { t = Math.max(0, Math.min(1, t)); if (t < 17 / 61) return t / (17 / 61) * 17; if (t < 45 / 61) return 17 + (t - 17 / 61) / (28 / 61) * 28; return 45 + (t - 45 / 61) / (16 / 61) * 16; }   /* RC1.31: span fraction -> leap frame BY PHASE — the clip's own phase shares (launch 0-16, hang 17-44, descent 45-60 of the 61-frame flight), re-driven: the span is now IVEY's air segment (her takeoff point to her landing point), and each of her double-jump sub-segments re-runs the whole map, so her double re-fires his launch. Frame 61 (the clip's touchdown) plays as the span completes, into the ZEUS_SETTLE run-out. (The FORK 111/RC1.20 signature zeusLeapFrame(P, x) and its plan are retired with the solved leap.) */
 function zeusProject(x0, y0, vy0, ag, rate, d0) { const dt = 1 / 60; const grabV = (typeof wingT !== 'undefined' && wingT > 0) ? 90 : 260; let v = vy0, x = x0, y = y0, pyPrev = y0; for (let k = 0; k < 320; k++) { v += GRAV * ag * dt;   /* RC1.32: the replay runs under HER gravity of the moment and her grab eligibility (a winged descent hangs at 90, not 260). The tapped flutter stays unmodelled: no projection can know her taps. RC1.34: her gravity is never magnet-multiplied now (the 1.6x retired with the hazard), so the replay carries no magnet factor either */ pyPrev = y; x += rate * dt; y += v * dt; if (v >= 0) { for (const p of plats) { if (p.gone || p.flipOff || p.dropping) continue; if (x + 68 < p.x || x - 36 > p.x + p.len) continue; const top = p.y + (p.sink || 0); if (pyPrev <= top + 2 && y >= top) return { outcome: 'land', deck: p, x1: x }; } for (const p of plats) { if (p.gone || p.flipOff || p.dropping) continue; const top = p.y; if (v > grabV && y > top + 10 && y < top + 175 && x + 62 > p.x && x + 62 < p.x + 150 && pyPrev < top + 175) return { outcome: (!d0 || p.x >= d0.x + d0.len) ? 'liphang' : 'miss', deck: p, x1: x }; } } if (y > y0 + 6000) break; } return { outcome: 'miss', deck: null, x1: x }; }   /* RC1.31: THE MISS CALCULATION (Keith) — at her takeoff her jump is replayed through the game's own integrator and its landing / grab tests on the spec's four inputs (her launch vy from the charge, her airGrav, the course speed, GRAV 5200): she lands it, hangs on the far lip, or misses — known before Zeus commits to anything. Retired with the solved leap: zeusNextDeck, zeusArcFor, zeusTouchIn, zeusPlanLeap, zeusArcW */
-window.__zeusReset = function () { ZS.on = false; ZS.deck = null; ZS.mode = 'off'; ZS.sit = null; ZS.sitDeck = null; ZS.path.length = 0; ZS.segs.length = 0; ZS.seg = null; ZS._cur = null; ZS.drawn = false; ZS.leaps = 0; ZS.pitch = 0; ZS.phOff = 0; ZS.phSeg = null; ZS.phLatch = null; ZS.prevPx = (typeof px === 'number') ? px : 0; };   /* RC1.31: a reset clears the mirror whole — no path, no segments, no sit survives it */
+window.__zeusReset = function () { ZS.on = false; ZS.deck = null; ZS.mode = 'off'; ZS.sit = null; ZS.sitDeck = null; ZS.path.length = 0; ZS.segs.length = 0; ZS.seg = null; ZS._cur = null; ZS.drawn = false; ZS.leaps = 0; ZS.pitch = 0; ZS.phOff = 0; ZS.phSeg = null; ZS.phLatch = null; ZS.prevPx = (typeof px === 'number') ? px : 0; zeusSpawnCancel(); };   /* RC1.38: a reset buries any live spawn ceremony with the mirror — no orphan ring, no stuck portal survives a restart or a revive */   /* RC1.31: a reset clears the mirror whole — no path, no segments, no sit survives it */
+/* RC1.38: THE GRAND ENTRANCE (Keith, 2026-11-28, from his playtest + the 'MAKE SPAWNS JUICY' reel): Zeus used to simply BE at his station — materialized in the sky, hanging at his post until her recorded path reached him, then starting. Cheap. Now a birth is staged in the reel's five beats, bent friendly (he is a companion, not a boss): a gold ring DRAWS ITSELF on his station deck to warn the eye, a bright portal swirls open above it, he DROPS out of it and lands with squash, stretch and a BOOM, and a wake beat pops him alive before the mirror takes him. The ceremony is PRESENTATION ONLY — it starts inside the tick's birth (run start and the revive's re-station alike: both are births), advances on the tick's own clock, and never writes ZS; it only decides what is DRAWN, and its wake blends the drawn point onto his true replay position so the handoff cannot snap. Title + customize Zeus are portraits, not spawns, and never see it. */
+const ZSP_PORTAL_AT = 0.25, ZSP_WARN_END = 0.35, ZSP_DROP_AT = 0.55, ZSP_LAND_AT = 0.85, ZSP_WAKE_AT = 1.0, ZSP_END = 1.25;   /* the five beats on one clock: warn 0-0.35 (the portal starts opening over its tail at 0.25), portal full at 0.55, the drop 0.55-0.85, the boom + squash at 0.85, the stretch home through the wake 1.0-1.25 */
+const ZSP_DROP_H = 300, ZSP_PORTAL_H = 300;   /* his feet leave the portal 300 units over the deck and fall the whole way; the portal's heart rides the same 300 */
+const ZSP = { phase: 'off', t: 0, ax: 0, ay: 0, deck: null, dx: 0, dy: 0, boomed: false };   /* the ceremony's whole state: phase + clock, the anchor (his station deck point), the last drawn ground point (the checks read it for the no-snap proof), and whether the landing boom has fired */
+function zeusSpawnPhase() { const t = ZSP.t; return t < ZSP_PORTAL_AT ? 'warn' : t < ZSP_DROP_AT ? 'portal' : t < ZSP_LAND_AT ? 'drop' : t < ZSP_WAKE_AT ? 'boom' : 'wake'; }
+function zeusSpawnStart() {   /* called from the tick's birth, the moment ZS.on lands: the anchor is HIS deck point — his station x on the surface of the deck the birth put him on, wherever that is */
+  if (window.__zeusSpawnOff || !ZS.deck) { ZSP.phase = 'off'; ZSP.t = 0; return; }   /* __zeusSpawnOff is the checks' suppression switch (the trajectory A/B) — the game itself never sets it */
+  ZSP.ax = ZS.zx; ZSP.deck = ZS.deck; ZSP.ay = zeusSurf(ZS.deck, ZS.zx); ZSP.dx = ZSP.ax; ZSP.dy = ZSP.ay; ZSP.t = 0; ZSP.boomed = false; ZSP.phase = 'warn';
+}
+function zeusSpawnCancel() { ZSP.phase = 'off'; ZSP.t = 0; ZSP.boomed = false; }   /* buries the ceremony whole — called by every __zeusReset */
+function zeusSpawnStep(dt) {   /* the ceremony's clock, driven from the top of __zeusTick: the same freeze (an ad holds it with him), the same world */
+  if (ZSP.phase === 'off') return;
+  if (!window.__zeusOpt || selChar !== 'ivey' || mode !== 'run' || dead || !ZS.on) { zeusSpawnCancel(); return; }   /* death, a mode change, the option cut mid-ceremony — it cancels clean and the mirror carries on */
+  ZSP.t += dt;
+  if (ZSP.deck && !ZSP.deck.gone) ZSP.ay = zeusSurf(ZSP.deck, ZSP.ax);   /* the anchor rides its deck — a sinking deck takes the ring down with it */
+  if (!ZSP.boomed && ZSP.t >= ZSP_LAND_AT) {   /* THE BOOM, fired from the clock (never the draw): his charged-landing boom, the game's own star burst at his feet, and a dust ring of foot-fog puffs */
+    ZSP.boomed = true; playBoom(); noteSparks.push({ x: ZSP.ax, y: ZSP.ay - 14, t: 0 });
+    for (let k = 0; k < 12; k++) spawnPuff(ZSP.ax - 58 + k * 10.5, ZSP.ay + 6, 11 + (k % 3) * 4, 120);
+  }
+  if (ZSP.t >= ZSP_END) { ZSP.phase = 'off'; ZSP.t = 0; return; }   /* the wake is over: the ordinary mirror draw owns him from the next frame, at the point the wake blended him onto */
+  ZSP.phase = zeusSpawnPhase();
+}
+function zeusSpawnSprite(S, dx, dy, sx, sy) {   /* his sprite on the ceremony's terms: the leap set's descent frame while he falls (the loader law's stand-ins behind it), his mirror image otherwise, squashed/stretched about his ground point, pitched about his hips when the mirror pitches him — the normal draw's own pivots */
+  let img = ZS.img, grow = ZS.grow;
+  if (ZSP.t < ZSP_LAND_AT) { const dj = ZEUS_JUMP[52]; if (dj && dj.naturalWidth) { img = dj; grow = ZEUS_JROW[52]; } }
+  else if (ZS.mode === 'sit') { img = null; }   /* a sit frame wears different anchors than the gallop's — the stand-in below carries the beat instead */
+  if (!img || !img.naturalWidth) { const g10 = ZEUS_GALLOP[10]; if (g10 && g10.naturalWidth) { img = g10; grow = ZEUS_GROW[10]; } else return false; }
+  const gx = dx - camX, gy = dy - camY;
+  ctx.save();
+  if (ZS.mode === 'leap' && ZS.pitch) { ctx.translate(gx, gy - 218 * S); ctx.rotate(ZS.pitch * Math.PI / 180); ctx.translate(-gx, -(gy - 218 * S)); }
+  ctx.translate(gx, gy); ctx.scale(sx, sy); ctx.drawImage(img, -ZEUS_AX, -grow * S, ZEUS_DW, ZEUS_DH);
+  ctx.restore();
+  return true;
+}
+function zeusSpawnDraw(S) {   /* __zeusDraw's ceremony branch: warn + portal draw NO dog (the sky materialization is the bug being buried); from the drop he is the ceremony's puppet; the wake blends him home */
+  const t = ZSP.t;
+  if (t < ZSP_DROP_AT) { ZS.drawn = false; return; }
+  let dx, dy, sx = 1, sy = 1;
+  if (t < ZSP_LAND_AT) { const k = (t - ZSP_DROP_AT) / (ZSP_LAND_AT - ZSP_DROP_AT); dx = ZSP.ax; dy = ZSP.ay - ZSP_DROP_H * (1 - k * k); sy = 1 + 0.08 * k; sx = 1 - 0.04 * k; }   /* the drop: gravity's own ease-in off the portal, stretched a touch longer the faster he falls */
+  else if (t < ZSP_WAKE_AT) { const k = (t - ZSP_LAND_AT) / (ZSP_WAKE_AT - ZSP_LAND_AT); dx = ZSP.ax; dy = ZSP.ay; sy = 0.70 + 0.38 * (1 - Math.pow(1 - k, 3)); sx = 1 + (1 - sy) * 0.62; }   /* SQUASH at the deck (0.70 deep) rebounding past full into the STRETCH (1.08) */
+  else { const k = Math.min(1, (t - ZSP_WAKE_AT) / (ZSP_END - ZSP_WAKE_AT)), kb = Math.min(1, k / 0.8), e = kb * kb * (3 - 2 * kb); dx = ZSP.ax + (ZS.zx - ZSP.ax) * e; dy = ZSP.ay + (ZS.planeY - ZSP.ay) * e; sy = 1.08 - 0.08 * (1 - Math.pow(1 - k, 3)); sx = 1 + (1 - sy) * 0.62; }   /* the wake: the stretch settles home WHILE the drawn point blends onto his true replay point — the blend COMPLETES at 80% of the wake, so the ceremony's last frames draw him at his true point exactly (tracking it as it moves) and the handoff differs from any ordinary frame-to-frame step by nothing */
+  ZSP.dx = dx; ZSP.dy = dy;
+  ZS.drawn = zeusSpawnSprite(S, dx, dy, sx, sy);
+}
+window.__zeusSpawnFx = function () {   /* the ceremony's sky + ground dressing, drawn over the decks from the world pass: the warning ring on his deck, the portal above it, the landing shockwave, the wake's pop — his white/gold, the game's floater + spark vocabulary */
+  if (ZSP.phase === 'off' || mode !== 'run') return;
+  const t = ZSP.t, ax = ZSP.ax - camX, ay = ZSP.ay - camY;
+  const h1 = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };   /* deterministic sparkle seeds — the draw rolls no dice, so a proof still is the game's still */
+  if (t < ZSP_LAND_AT + 0.25) {   /* THE WARN RING: an ellipse seated in his deck top (the charge pool's own squash), drawing itself gold across the warn, then holding lit while the portal opens and he falls */
+    const dk = Math.min(1, t / ZSP_WARN_END), fade = t <= ZSP_DROP_AT ? 1 : Math.max(0, 1 - (t - ZSP_DROP_AT) / 0.55);
+    if (fade > 0) { const R = 16 + 78 * (1 - Math.pow(1 - dk, 3));
+      ctx.save(); ctx.translate(ax, ay); ctx.scale(1, 0.32);
+      const gg = ctx.createRadialGradient(0, 0, 2, 0, 0, R); gg.addColorStop(0, 'rgba(255,216,90,' + (0.20 * fade).toFixed(3) + ')'); gg.addColorStop(1, 'rgba(255,216,90,0)'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.2832); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,214,120,' + (0.95 * fade).toFixed(3) + ')'; ctx.lineWidth = 5; ctx.shadowColor = 'rgba(255,200,80,0.9)'; ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + 6.2832 * dk); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,246,220,' + (0.9 * fade).toFixed(3) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, R * 0.82, -Math.PI / 2, -Math.PI / 2 + 6.2832 * dk); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  if (t >= ZSP_PORTAL_AT - 0.03 && t < ZSP_WAKE_AT + 0.05) {   /* THE PORTAL: a bright swirl hanging ZSP_PORTAL_H over the ring — opens across the warn's tail, burns while he drops, closes as he lands */
+    const open = t < ZSP_DROP_AT ? Math.min(1, (t - (ZSP_PORTAL_AT - 0.03)) / 0.3) : (t < ZSP_LAND_AT ? 1 : Math.max(0, 1 - (t - ZSP_LAND_AT) / 0.18));
+    if (open > 0) { const px2 = ax, py2 = ay - ZSP_PORTAL_H, RX = 108 * open, RY = Math.max(1, 36 * open), spin = t * 5.2;
+      ctx.save();
+      const pg = ctx.createRadialGradient(px2, py2, 2, px2, py2, RX * 1.25); pg.addColorStop(0, 'rgba(255,244,200,' + (0.5 * open).toFixed(3) + ')'); pg.addColorStop(0.55, 'rgba(255,214,120,' + (0.22 * open).toFixed(3) + ')'); pg.addColorStop(1, 'rgba(255,214,120,0)'); ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px2, py2, RX * 1.25, 0, 6.2832); ctx.fill();
+      ctx.translate(px2, py2); ctx.scale(1, RY / RX);
+      for (let j = 0; j < 3; j++) { const rr = RX * (0.45 + 0.26 * j), a0 = spin * (j % 2 ? -1.25 : 1) + j * 2.1; ctx.strokeStyle = 'rgba(255,' + (226 - j * 14) + ',' + (150 + j * 22) + ',' + (0.75 * open).toFixed(3) + ')'; ctx.lineWidth = 4.5 - j; ctx.shadowColor = 'rgba(255,205,90,0.85)'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(0, 0, rr, a0, a0 + 3.6 - j * 0.7); ctx.stroke(); }
+      ctx.shadowBlur = 0;
+      for (let i = 0; i < 22; i++) { const fr = (h1(i * 3 + 1) + t * 0.85) % 1, ang = h1(i * 3 + 2) * 6.2832 + spin * 1.6, rr = RX * (1 - fr) * 0.98 + 3, sx2 = Math.cos(ang) * rr, sy2 = Math.sin(ang) * rr, sz = (1.4 + h1(i * 3 + 3) * 2.8) * (0.4 + fr); ctx.fillStyle = i % 3 ? 'rgba(255,222,140,' + (0.85 * open).toFixed(3) + ')' : 'rgba(255,250,232,' + (0.95 * open).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(sx2, sy2, sz, 0, 6.2832); ctx.fill(); }   /* the spiral: sparkles born at the rim, wound inward, swelling as they near the heart */
+      ctx.restore();
+    }
+  }
+  if (ZSP.boomed && t >= ZSP_LAND_AT && t < ZSP_LAND_AT + 0.45) {   /* THE SHOCKWAVE: a ring let loose across the deck from his feet (the noteSparks star burst fired at the landing rides with it) */
+    const k = (t - ZSP_LAND_AT) / 0.45, R = 18 + 235 * (1 - Math.pow(1 - k, 3)), a = (1 - k) * 0.85;
+    ctx.save(); ctx.translate(ax, ay); ctx.scale(1, 0.32); ctx.strokeStyle = 'rgba(255,240,200,' + a.toFixed(3) + ')'; ctx.lineWidth = 4.5 - 2.5 * k; ctx.shadowColor = 'rgba(255,205,90,0.8)'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.2832); ctx.stroke(); ctx.restore();
+  }
+  if (t >= ZSP_WAKE_AT) {   /* THE WAKE POP: a floater-style '!' over his head — he is alive, he is ready (the note flash's own dress: Luckiest Guy, ink outline, Keith gold) */
+    const k = Math.min(1, (t - ZSP_WAKE_AT) / (ZSP_END - ZSP_WAKE_AT)), u = Math.min(1, k / 0.35), pop = Math.max(0.01, 1 + 2.70158 * Math.pow(u - 1, 3) + 1.70158 * Math.pow(u - 1, 2)), a = k > 0.6 ? 1 - (k - 0.6) / 0.4 : 1;
+    const hx = ZSP.dx - camX, hy = ZSP.dy - camY - ZEUS_DH * 0.98 - 16 - 6 * Math.sin(k * Math.PI);
+    ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.translate(hx, hy); ctx.scale(pop, pop); ctx.font = '34px "Luckiest Guy", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 7; ctx.strokeStyle = '#120c28'; ctx.strokeText('!', 0, 0); ctx.fillStyle = '#ffd83d'; ctx.fillText('!', 0, 0); ctx.restore();
+  }
+};
+window.__zeusSpawnState = function () { return { phase: ZSP.phase, t: Math.round(ZSP.t * 1000) / 1000, ax: Math.round(ZSP.ax), ay: Math.round(ZSP.ay), dx: Math.round(ZSP.dx), dy: Math.round(ZSP.dy), boomed: ZSP.boomed, on: ZSP.phase !== 'off' }; };   /* RC1.38: the checks' + proofs' eyes on the ceremony */
 window.__zeusTick = function (dt) {
+  zeusSpawnStep(dt);   /* RC1.38: the spawn ceremony rides the mirror's own clock — it freezes under an ad with him, and its cancel reads the same world the tick reads */
   const act = !!window.__zeusOpt && selChar === 'ivey' && mode === 'run';
   if (!act) { ZS.on = false; ZS.prevPx = px; if (ZS.mode !== 'off') { ZS.mode = 'off'; ZS.sit = null; } return; }
   const dz = px - ZS.prevPx; ZS.prevPx = px;
@@ -1232,7 +1315,7 @@ window.__zeusTick = function (dt) {
   if (born) {
     const d = zeusDeckAt(px - ZEUS_STATION, null) || grounded || (plats.length ? plats[0] : null);
     if (!d) { ZS.on = false; return; }
-    ZS.zx = Math.max(d.x + 40, Math.min(px - ZEUS_STATION, d.x + d.len - 40)); ZS.deck = d; ZS.mode = 'gallop'; ZS.phase = 0; ZS.leaps = 0; ZS.sit = null; ZS.sitDeck = null; ZS.sitT = 0; ZS.path.length = 0; ZS.segs.length = 0; ZS.seg = null; ZS._cur = null; ZS.wasG = !!grounded; ZS.wasD = doubleUsed; ZS.wasT = tripleUsed; ZS.wasHang = false; ZS.lastPy = py; ZS.prevDeck = grounded || d; ZS.pitch = 0; ZS.planeY = py; ZS.phOff = 0; ZS.phSeg = null; ZS.phLatch = null; ZS.on = true;
+    ZS.zx = Math.max(d.x + 40, Math.min(px - ZEUS_STATION, d.x + d.len - 40)); ZS.deck = d; ZS.mode = 'gallop'; ZS.phase = 0; ZS.leaps = 0; ZS.sit = null; ZS.sitDeck = null; ZS.sitT = 0; ZS.path.length = 0; ZS.segs.length = 0; ZS.seg = null; ZS._cur = null; ZS.wasG = !!grounded; ZS.wasD = doubleUsed; ZS.wasT = tripleUsed; ZS.wasHang = false; ZS.lastPy = py; ZS.prevDeck = grounded || d; ZS.pitch = 0; ZS.planeY = py; ZS.phOff = 0; ZS.phSeg = null; ZS.phLatch = null; ZS.on = true; zeusSpawnStart();   /* RC1.38: a birth is a BIRTH — the grand entrance starts on his station deck (the run start and the revive's re-station alike: both are born here) */
     for (let i = 0; i < 85; i++) { const im0 = ZEUS_JUMP[i]; if (!im0 || !im0.naturalWidth) queueImg(im => { ZEUS_JUMP[i] = im; }, 'zeus/jump/f' + String(i).padStart(3, '0') + '.webp', false); }   /* RC1.28: warm the leap set at every Zeus birth — his first leap is often the run's first gap, ~1 s in, and 85 frames cannot cold-load inside one leap without holes */
     for (let i = 0; i < 250; i++) { const im1 = ZEUS_SIT_R[i]; if (!im1 || !im1.naturalWidth) queueImg(im => { ZEUS_SIT_R[i] = im; }, 'zeus/sit-right/f' + String(i).padStart(3, '0') + '.webp', false); const im2 = ZEUS_SIT_L[i]; if (!im2 || !im2.naturalWidth) queueImg(im => { ZEUS_SIT_L[i] = im; }, 'zeus/sit-left/f' + String(i).padStart(3, '0') + '.webp', false); }   /* RC1.31: warm the sit sets at the same birth — a sit can be his first pose of a run */
   }
@@ -1315,6 +1398,7 @@ window.__zeusTick = function (dt) {
   ZS.wasG = !!grounded; ZS.wasD = doubleUsed; ZS.wasT = tripleUsed; ZS.wasHang = hanging; ZS.lastPy = py; if (grounded) ZS.prevDeck = grounded;
 };
 window.__zeusDraw = function () { ZS.drawn = false; ZS.tdrawn = false; if (mode === 'title') { window.__zeusTitleDraw(); return; } if (!ZS.on || mode !== 'run') return; const S = PX2U * ZEUS_SCALE;
+  if (ZSP.phase !== 'off') { zeusSpawnDraw(S); return; }   /* RC1.38: while the ceremony runs IT draws him (or pointedly does NOT, through warn + portal) — the mirror draw below never knows the difference */
   if (ZS.mode === 'sit') { const set = ZS.sit === 'L' ? ZEUS_SIT_L : ZEUS_SIT_R, img = set[ZS.frame]; if (img && img.naturalWidth) ctx.drawImage(img, ZS.zx - camX - (ZS.sit === 'L' ? ZEUS_SIT_AX_L : ZEUS_SIT_AX_R), ZS.planeY - camY - ZEUS_SIT_GROW * S, ZEUS_DW, ZEUS_DH); else { const g10b = ZEUS_GALLOP[10]; if (g10b && g10b.naturalWidth) ctx.drawImage(g10b, ZS.zx - camX - ZEUS_AX, ZS.planeY - camY - ZEUS_GROW[10] * S, ZEUS_DW, ZEUS_DH); } ZS.drawn = true; return; }   /* RC1.31: THE SIT DRAW — his ground plane at the set's ground row (433.2 px), his station at the facing's own anchor (right 308, left 460 — the delivered facings are final); until a sit frame lands he waits as his gallop contact frame, the same stand-in law as the leap below */
   const img = ZS.img; if (!img || !img.naturalWidth) { const g10b = ZEUS_GALLOP[10]; if (g10b && g10b.naturalWidth) { if (ZS.mode === 'leap' && ZS.pitch) { ctx.save(); ctx.translate(ZS.zx - camX, ZS.planeY - camY - 218 * S); ctx.rotate(ZS.pitch * Math.PI / 180); ctx.translate(-(ZS.zx - camX), -(ZS.planeY - camY - 218 * S)); ctx.drawImage(g10b, ZS.zx - camX - ZEUS_AX, ZS.planeY - camY - ZEUS_GROW[10] * S, ZEUS_DW, ZEUS_DH); ctx.restore(); } else ctx.drawImage(g10b, ZS.zx - camX - ZEUS_AX, ZS.planeY - camY - ZEUS_GROW[10] * S, ZEUS_DW, ZEUS_DH); ZS.drawn = true; } return; }   /* RC1.28: THE LOADER LAW for the leap — an undecoded leap frame must never blank him back to his gallop frame (Keith's catch: 'he rears back and then when he jumps he goes back to the gallop frame'): until the leap frame lands he rides his gallop CONTACT frame (10), pitched with the arc, and the birth warm-up keeps the window to the first leap only */
   if (ZS.mode === 'leap' && ZS.pitch) { ctx.save(); ctx.translate(ZS.zx - camX, ZS.planeY - camY - 218 * S); ctx.rotate(ZS.pitch * Math.PI / 180); ctx.translate(-(ZS.zx - camX), -(ZS.planeY - camY - 218 * S)); ctx.drawImage(img, ZS.zx - camX - ZEUS_AX, ZS.planeY - camY - ZS.grow * S, ZEUS_DW, ZEUS_DH); ctx.restore(); } else ctx.drawImage(img, ZS.zx - camX - ZEUS_AX, ZS.planeY - camY - ZS.grow * S, ZEUS_DW, ZEUS_DH); ZS.drawn = true; };   /* RC1.31: the pitch he turns by is the path slope's now — the same rotation about his hips (218), fed by her recorded arc instead of his solved one */
@@ -3446,6 +3530,7 @@ function draw() {
       ctx.stroke(); ctx.restore();
     }
   }
+  if (window.__zeusSpawnFx) window.__zeusSpawnFx();   /* RC1.38: the spawn ceremony's ground + sky FX ride ABOVE the decks (the ring must read on the cloud top, the shockwave across it) — Zeus himself drew earlier in the pass, paws tucked as ever */
   if (window.__rainDraw) window.__rainDraw();
   if (window.__spiderDraw) window.__spiderDraw();   /* RC1.1 SPIDER LIGHTNING (Keith, 2026-11-17): the arcs crawl through the cloud band where the strike landed — the FORK 67 whole-screen flash that stood here is retired */   /* DEV FORK 67: THE LIGHTNING FLASH — stepping on a thunder cloud lights the whole screen (Keith) */   /* DEV FORK 61: STORM SEASON's rain (movement 1) falls over the world */
   /* ===== ITEMS (v0.82): notes, the coin, the charge aura ===== */
