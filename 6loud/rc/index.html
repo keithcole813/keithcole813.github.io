@@ -1464,7 +1464,7 @@ const SPK_PG = new Array(30), SPK_PJ = new Array(43), SPK_PF = new Array(56), SP
 window.__alicorn = 'sparkles'; var __alLegacyBlack = false; try { var __alSaved = localStorage.getItem('sixloudrc1_alicorn'); __alLegacyBlack = localStorage.getItem('sixloudrc1_spkblack') === '1'; if (__alSaved === 'onyx' || __alSaved === 'sparkles') window.__alicorn = __alSaved; else if (__alLegacyBlack) window.__alicorn = 'onyx'; } catch (e) {}   /* RC1.41: THE EQUIPPED CREATURE (Keith, 2026-11-30: Sparkles and Onyx are TWO DIFFERENT CREATURES — the coat is retired). The selection persists in sixloudrc1_alicorn. MIGRATION: a player with no saved creature but the legacy coat flag set (sixloudrc1_spkblack '1' — she was fielding the black coat) starts with ONYX selected, because Onyx was the creature she was fielding; everyone else starts on Sparkles */
 window.__alicornOwned = function (id) { if (id === 'sparkles') return true; if (window.__devMode) return true; try { var e3 = entLoad(); return !!(e3.upg && e3.upg.spkblk); } catch (e) { return false; } };   /* RC1.41: ONYX is owned through the 'spkblk' entitlement — same key, same 1,000-note price, same purchase flow (RC1.27); it now means the player OWNS THE CREATURE ONYX. Sparkles is always owned — her availability rides the 'spark' companion upgrade, exactly as coded */
 window.__alicornApply = function () { var onx = window.__alicorn === 'onyx' && window.__alicornOwned('onyx'); for (let i = 0; i < 30; i++) SPK_GALLOP[i] = (onx && SPK_BG[i]) || SPK_PG[i]; for (let i = 0; i < 43; i++) SPK_JUMP[i] = (onx && SPK_BJ[i]) || SPK_PJ[i]; for (let i = 0; i < 56; i++) SPK_FLAP[i] = (onx && SPK_BF[i]) || SPK_PF[i]; };   /* RC1.41 (RC1.25's fill, re-keyed): fill the live arrays from the EQUIPPED CREATURE — every draw that reads SPK_* (title, preview, run, scramble, mount) follows the creature together; an Onyx frame still loading falls back to its Sparkles twin, and the apply itself enforces ownership, so an unowned Onyx selection can never fill */
-window.__setAlicorn = function (id) { if (id !== 'sparkles' && id !== 'onyx') return; if (id === 'onyx' && !window.__alicornOwned('onyx')) return;   /* RC1.41: the equip refuses an unowned creature (RC1.27's law, re-keyed) */ var changed = window.__alicorn !== id; window.__alicorn = id; try { localStorage.setItem('sixloudrc1_alicorn', id); } catch (e) {} window.__alicornApply(); if (changed && typeof window.__pedestalFx === 'function') window.__pedestalFx(id === 'onyx' ? 'burst' : 'flare'); if (typeof renderCust === 'function') renderCust(); if (window.__custOvOpen && typeof renderCustOv === 'function') renderCustOv(); };
+window.__setAlicorn = function (id) { if (id !== 'sparkles' && id !== 'onyx') return; if (id === 'onyx' && !window.__alicornOwned('onyx')) return;   /* RC1.41: the equip refuses an unowned creature (RC1.27's law, re-keyed) */ var changed = window.__alicorn !== id; window.__alicorn = id; if (typeof window.__pedestalViewClear === 'function') window.__pedestalViewClear();   /* RC1.42: an equip ends any preview — the stage settles on the equipped creature */ try { localStorage.setItem('sixloudrc1_alicorn', id); } catch (e) {} window.__alicornApply(); if (changed && typeof window.__pedestalFx === 'function') window.__pedestalFx(id === 'onyx' ? 'burst' : 'flare'); if (typeof renderCust === 'function') renderCust(); if (window.__custOvOpen && typeof renderCustOv === 'function') renderCustOv(); };
 try { if (__alLegacyBlack && typeof entLoad === 'function') { var ee = entLoad(); if (!ee.upg) ee.upg = {}; if (!ee.upg.spkblk) { ee.upg.spkblk = 1; entSave(ee); } } } catch (e) {}   /* RC1.27 grandfather, carried into RC1.41 unchanged: a coat equipped in the free RC1.25/26 window is owned, full stop — under the creature model that reads: a player who fielded the black coat in the free window OWNS ONYX */
 window.__alicornState = function () { return { creature: window.__alicorn, ownOnyx: window.__alicornOwned('onyx'), g0b: !!SPK_BG[0] && SPK_GALLOP[0] === SPK_BG[0], g0p: !!SPK_PG[0] && SPK_GALLOP[0] === SPK_PG[0], j0b: !!SPK_BJ[0] && SPK_JUMP[0] === SPK_BJ[0], f0b: !!SPK_BF[0] && SPK_FLAP[0] === SPK_BF[0] }; };   /* RC1.41: the checks' eyes on the creature (RC1.25's reader, re-keyed) */
 for (let i = 0; i < 30; i++) queueImg(im => { SPK_PG[i] = im; window.__alicornApply(); }, 'sparkles/gallop/f' + String(i).padStart(3, '0') + '.webp', false);
@@ -4862,6 +4862,11 @@ function renderCust() {
   var e = __rcEntView();   /* RC1.1: CUSTOMIZE reads the effective entitlements — under Developer Mode the whole shelf reads owned */
   var cl = __rcEl('custList'); if (!cl) return;
   cl.innerHTML = '';
+  __pedestalRender(cl);   /* RC1.42: THE SHOPFRONT on the flat page — the Celestial Pedestal crowns the CUSTOMIZE list for every player, the duo entries under it */
+  if (!e.upg.spark) __duoWire(__rcRow(cl, '\u21B3 SPARKLES \u2014 THE PRISMATIC ALICORN', 'Radiant light, rainbow trail, and celestial speed!', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', function () { if (buyUpgrade('spark')) window.__setAlicorn('sparkles'); }), 'sparkles');
+  else __duoWire(__rcRow(cl, '\u21B3 SPARKLES \u2014 THE PRISMATIC ALICORN', 'Radiant light, rainbow trail, and celestial speed!', window.__alicorn === 'sparkles' ? 'EQUIPPED \u2713' : 'EQUIP', function () { window.__setAlicorn('sparkles'); }, false, window.__alicorn === 'sparkles' ? '' : 'off'), 'sparkles');
+  if (!e.upg.spkblk) __duoWire(__rcRow(cl, '\u21B3 ONYX \u2014 THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', function () { if (buyUpgrade('spkblk')) window.__setAlicorn('onyx'); }), 'onyx');
+  else __duoWire(__rcRow(cl, '\u21B3 ONYX \u2014 THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', window.__alicorn === 'onyx' ? 'EQUIPPED \u2713' : 'EQUIP', function () { window.__setAlicorn('onyx'); }, false, window.__alicorn === 'onyx' ? '' : 'off'), 'onyx');
   var UPG = {
     ivey: { key: 'zeus', name: 'ZEUS — BOUND COMPANION', sub: 'Runs and leaps beside Ivey, deck to deck' },
     sayori: { key: 'spark', name: 'SPARKLES — THE RIDE', sub: 'Sayori rides; the pair is the playable unit' },
@@ -4875,14 +4880,10 @@ function renderCust() {
     else __rcRow(cl, nm, 'Locked runner', 'BUY ' + ECONOMY.charPrice + ' ♪', function () { buyChar(id); });
     var u = UPG[id];
     if (!u.key) __rcRow(cl, '↳ ' + u.name, u.sub, 'SOON', null, true);
-    else if (!e.upg[u.key]) __rcRow(cl, '↳ ' + u.name, u.sub, 'BUY ' + ECONOMY.upgradePrice + ' ♪', function () { buyUpgrade(u.key); });
+    else if (!e.upg[u.key]) { if (id !== 'sayori') __rcRow(cl, '↳ ' + u.name, u.sub, 'BUY ' + ECONOMY.upgradePrice + ' ♪', function () { buyUpgrade(u.key); }); }   /* RC1.42: Sayori's standalone SPARKLES buy row retired on this surface too — her duo entry at the top of the list carries the identical buyUpgrade('spark') purchase; exactly one buy path per creature */
     else __rcRow(cl, '↳ ' + u.name, u.sub, e.eq[u.key] ? 'EQUIPPED ✓' : 'EQUIP', function () { toggleEquip(u.key); }, false, e.eq[u.key] ? '' : 'off');
   });
-  if (e.upg.spark) {
-    __rcRow(cl, '\u21B3 SPARKLES \u2014 THE PRISMATIC ALICORN', 'Radiant light, rainbow trail, and celestial speed!', window.__alicorn === 'sparkles' ? 'EQUIPPED \u2713' : 'EQUIP', function () { window.__setAlicorn('sparkles'); }, false, window.__alicorn === 'sparkles' ? '' : 'off');
-    if (!e.upg.spkblk) __rcRow(cl, '\u21B3 ONYX \u2014 THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', function () { if (buyUpgrade('spkblk')) window.__setAlicorn('onyx'); });
-    else __rcRow(cl, '\u21B3 ONYX \u2014 THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', window.__alicorn === 'onyx' ? 'EQUIPPED \u2713' : 'EQUIP', function () { window.__setAlicorn('onyx'); }, false, window.__alicorn === 'onyx' ? '' : 'off');
-  }
+  /* RC1.42: the duo entries live at the TOP of this list now, under the pedestal (the shopfront, splice 3a) — RC1.41's gated block at the bottom is retired */
   var sl = __rcEl('skipList'); if (sl) {
     sl.innerHTML = '';
     (window.__CHAIN106 || []).forEach(function (c) {
@@ -5286,15 +5287,27 @@ function __custOvTapEl() {
    violet shadow burst, to Sparkles a prism flare (__setAlicorn stamps
    them); equipping either fires a short prism sky-beam flourish (the
    entries stamp it). Presentation layer only — no state beyond the
-   creature selection and ownership that already exist. */
+   creature selection and ownership that already exist.
+   RC1.42 (Keith, 2026-11-30: "Make it visible upfront so people see
+   it to buy it"): THE SHOPFRONT — the gate is lifted on both
+   surfaces (the flat CUSTOMIZE page gains the stage at the top of
+   its list), each unowned entry carries her purchase inline, and
+   tapping an entry's body PREVIEWS that creature's loop on the
+   stage (PED.view: in-memory only, resets on reopen / tab-leave /
+   equip; the equipped creature never leaves the live sets). */
 const SPK_SHOW = new Array(360), ONX_SHOW = new Array(360);
-const PED = { cv: null, cx: null, queued: {}, fxKind: null, fxT: -9, beamT: -9, src: null, idx: 0, drawn: false, raf: 0 };
+const PED = { cv: null, cx: null, queued: {}, fxKind: null, fxT: -9, beamT: -9, src: null, idx: 0, drawn: false, raf: 0, view: null };   /* RC1.42: PED.view is the creature being LOOKED at (the shopfront preview) — in-memory only, never persisted, never applied to the live sets */
 function alicornShowQueue(id) { if (PED.queued[id]) return; PED.queued[id] = true; const arr = id === 'onyx' ? ONX_SHOW : SPK_SHOW, pre = id === 'onyx' ? 'onyx/showcase/loop/f' : 'sparkles/showcase/loop/f'; for (let i = 0; i < 360; i++) queueImg(im => { arr[i] = im; }, pre + String(i).padStart(3, '0') + '.webp', false); pumpQ(); }   /* RC1.41: fired once per creature, from the pedestal — and it KICKS the pump (the RC1.40 lesson: queueImg alone never starts a job) */
 window.__pedestalFx = function (kind) { PED.fxKind = kind; PED.fxT = time; };
 window.__pedestalFlourish = function () { PED.beamT = time; };
-window.__pedestalState = function () { return { creature: window.__alicorn, src: PED.src, idx: PED.idx, drawn: PED.drawn, loadedS: SPK_SHOW.filter(im => im && im.naturalWidth).length, loadedO: ONX_SHOW.filter(im => im && im.naturalWidth).length, fx: PED.fxKind, beam: time - PED.beamT < 0.9 }; };   /* RC1.41: the pedestal state reader (suite S70 + the proof shutters) */
+window.__pedestalState = function () { return { creature: window.__alicorn, view: PED.view, show: PED.view || window.__alicorn,   /* RC1.42: view = the preview up now (null = none); show = the creature on the stage */ src: PED.src, idx: PED.idx, drawn: PED.drawn, loadedS: SPK_SHOW.filter(im => im && im.naturalWidth).length, loadedO: ONX_SHOW.filter(im => im && im.naturalWidth).length, fx: PED.fxKind, beam: time - PED.beamT < 0.9 }; };   /* RC1.41: the pedestal state reader (suite S70 + the proof shutters) */
 window.__pedestalVoid = function (id, i) { if (id === 'onyx') ONX_SHOW[i] = null; else SPK_SHOW[i] = null; };   /* RC1.41: the suite's missing-frame hand */
-(function () { var css = document.createElement('style'); css.textContent = '#custOv .pedWrap { text-align:center; margin:2px 0 9px; }' + '#custOv .pedCrest { font-family:\'Luckiest Guy\',cursive; color:#ffd94d; font-size:11px; letter-spacing:.22em; }' + '#custOv .pedDuo { font-family:\'Luckiest Guy\',cursive; color:#fff; font-size:19px; letter-spacing:.06em; margin-top:1px; text-shadow:0 2px 0 rgba(58,21,3,.55); }' + '#custOv .pedSub { font-family:\'Luckiest Guy\',cursive; color:rgba(255,217,77,.75); font-size:10px; letter-spacing:.3em; margin-bottom:4px; }' + '#custOv .pedStage { width:100%; border-radius:12px; border:1px solid rgba(255,217,77,.35); display:block; }'; if (document.head || document.body) (document.head || document.body).appendChild(css); })();
+window.__pedestalShow = function () { return PED.view || window.__alicorn; };   /* RC1.42: the creature ON THE STAGE — the preview if one is up, else the equipped creature */
+window.__pedestalViewClear = function () { PED.view = null; };   /* RC1.42: end the preview (reopen / tab-leave / equip call this) */
+window.__pedestalPreview = function (id) { if (id !== 'sparkles' && id !== 'onyx') return; PED.view = id === window.__alicorn ? null : id; if (PED.view) alicornShowQueue(PED.view); window.__pedestalDraw(); };   /* RC1.42: THE SHOPFRONT PREVIEW (Keith, 2026-11-30: 'Make it visible upfront so people see it to buy it') — looking at a creature puts HER loop on the pedestal. It writes nothing, equips nothing, applies nothing: the equipped creature stays fielded on the title, in the preview course and in the run */
+window.__duoTap = function (ev, id) { if (ev && ev.target && ev.target.className && String(ev.target.className).indexOf('rcBtn') === 0) return; window.__pedestalPreview(id); };   /* RC1.42: a tap on a duo entry's BODY previews her; a tap on her button (the target carries rcBtn) keeps the button's own buy/equip job */
+function __duoWire(row, id) { if (row && row.addEventListener) row.addEventListener('click', function (ev) { window.__duoTap(ev, id); }); return row; }   /* RC1.42: wire an entry row's body to the preview; the row passes through unchanged */
+(function () { var css = document.createElement('style'); css.textContent = '#custOv .pedWrap, #custPage .pedWrap { text-align:center; margin:2px 0 9px; }' + '#custOv .pedCrest, #custPage .pedCrest { font-family:\'Luckiest Guy\',cursive; color:#ffd94d; font-size:11px; letter-spacing:.22em; }' + '#custOv .pedDuo, #custPage .pedDuo { font-family:\'Luckiest Guy\',cursive; color:#fff; font-size:19px; letter-spacing:.06em; margin-top:1px; text-shadow:0 2px 0 rgba(58,21,3,.55); }' + '#custOv .pedSub, #custPage .pedSub { font-family:\'Luckiest Guy\',cursive; color:rgba(255,217,77,.75); font-size:10px; letter-spacing:.3em; margin-bottom:4px; }' + '#custOv .pedStage, #custPage .pedStage { width:100%; border-radius:12px; border:1px solid rgba(255,217,77,.35); display:block; }'; if (document.head || document.body) (document.head || document.body).appendChild(css); })();
 function __pedestalRender(panel) {
   var wrap = document.createElement('div'); wrap.className = 'pedWrap';
   var crest = document.createElement('div'); crest.className = 'pedCrest'; crest.textContent = '\u2726 MYTHIC COMPANION \u2726'; wrap.appendChild(crest);
@@ -5303,7 +5316,7 @@ function __pedestalRender(panel) {
   var cv = document.createElement('canvas'); cv.className = 'pedStage'; cv.width = 720; cv.height = 470; wrap.appendChild(cv);
   panel.appendChild(wrap);
   PED.cv = cv; try { PED.cx = cv.getContext('2d'); } catch (e) { PED.cx = null; }
-  alicornShowQueue(window.__alicorn);
+  alicornShowQueue(window.__pedestalShow());
   window.__pedestalDraw();
   __pedestalAnim();
 }
@@ -5311,7 +5324,8 @@ function __pedestalAnim() {
   if (PED.raf) return;
   var tick = function () {
     PED.raf = 0;
-    if (!window.__custOvOpen || window.__custTab !== 'gear' || selChar !== 'sayori' || !PED.cv) return;
+    var flat42 = false; try { var cp42 = __rcEl('custPage'); flat42 = !!(cp42 && cp42.style && cp42.style.display === 'block'); } catch (e) {}
+    if (!PED.cv || !((window.__custOvOpen && window.__custTab === 'gear' && selChar === 'sayori') || flat42)) return;   /* RC1.42: the stage animates wherever the shopfront is on screen — the deck's COMPANION tab or the flat CUSTOMIZE page */
     window.__pedestalDraw();
     if (typeof requestAnimationFrame === 'function') PED.raf = requestAnimationFrame(tick);
   };
@@ -5320,7 +5334,7 @@ function __pedestalAnim() {
 window.__pedestalDraw = function () {
   var cx = PED.cx, cv = PED.cv; if (!cx || !cv) { PED.drawn = false; return; }
   var W = cv.width || 720, H = cv.height || 470;
-  var id = window.__alicorn; alicornShowQueue(id);
+  var id = window.__pedestalShow(); alicornShowQueue(id);   /* RC1.42: tint, loop and name all follow the creature on the stage (preview or equipped) */
   var g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#241647'); g.addColorStop(0.62, '#170f31'); g.addColorStop(1, '#0d0721');
   cx.fillStyle = g; cx.fillRect(0, 0, W, H);
   var rg = cx.createRadialGradient(W / 2, H * 0.60, 10, W / 2, H * 0.60, W * 0.55); rg.addColorStop(0, id === 'onyx' ? 'rgba(150,110,255,0.20)' : 'rgba(255,205,110,0.20)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = rg; cx.fillRect(0, 0, W, H);
@@ -5336,7 +5350,7 @@ window.__pedestalDraw = function () {
   var arr = id === 'onyx' ? ONX_SHOW : SPK_SHOW, idx = Math.floor(time * 60) % 360, im = arr[idx];
   PED.idx = idx; PED.drawn = false;
   if (im && im.naturalWidth) { var dh = H * 0.96, dw = dh; cx.drawImage(im, W / 2 - dw / 2, cy + H * 0.028 - dh, dw, dh); PED.src = 'showcase'; PED.drawn = true; }
-  else { var gf = SPK_GALLOP[Math.floor(time * 30) % 30]; if (gf && gf.naturalWidth) { var gh2 = H * 0.88, gw2 = gh2 * (gf.naturalWidth / gf.naturalHeight); cx.drawImage(gf, W / 2 - gw2 / 2, cy + H * 0.03 - gh2, gw2, gh2); PED.src = 'gallop'; PED.drawn = true; } else PED.src = null; }   /* RC1.41: the loader law on the pedestal — a frame not yet decoded falls back to the companion's gallop draw (the live arrays, so the fallback already follows the equipped creature) */
+  else { var gb42 = id === 'onyx' ? SPK_BG : SPK_PG, gf = gb42[Math.floor(time * 30) % 30] || SPK_GALLOP[Math.floor(time * 30) % 30];   /* RC1.42: the fallback gallop is the SHOWN creature's own set first, so a preview never flashes the other creature; the live arrays stay the last resort */ if (gf && gf.naturalWidth) { var gh2 = H * 0.88, gw2 = gh2 * (gf.naturalWidth / gf.naturalHeight); cx.drawImage(gf, W / 2 - gw2 / 2, cy + H * 0.03 - gh2, gw2, gh2); PED.src = 'gallop'; PED.drawn = true; } else PED.src = null; }   /* RC1.41: the loader law on the pedestal — a frame not yet decoded falls back to the companion's gallop draw (the shown creature's own gallop set first since RC1.42, the live arrays behind it) */
   var ft = time - PED.fxT;
   if (PED.fxKind && ft >= 0 && ft < 0.7) { var fp = ft / 0.7, fx0 = W / 2, fy0 = cy - H * 0.34;
     if (PED.fxKind === 'burst') { cx.save(); cx.globalAlpha = (1 - fp) * 0.85; cx.strokeStyle = '#a678ff'; cx.lineWidth = 5 * (1 - fp) + 1; cx.beginPath(); cx.arc(fx0, fy0, 20 + fp * W * 0.42, 0, 6.2832); cx.stroke(); var bg2 = cx.createRadialGradient(fx0, fy0, 4, fx0, fy0, 30 + fp * W * 0.4); bg2.addColorStop(0, 'rgba(120,70,220,0.55)'); bg2.addColorStop(1, 'rgba(120,70,220,0)'); cx.fillStyle = bg2; cx.fillRect(0, 0, W, H); cx.restore(); }
@@ -5377,6 +5391,7 @@ function renderCustOv() {
   el.appendChild(tabBar);
   var panel = document.createElement('div'); panel.className = 'ovPanel'; el.appendChild(panel);
   var tab = window.__custTab;
+  if (tab !== 'gear' && typeof window.__pedestalViewClear === 'function') window.__pedestalViewClear();   /* RC1.42: leaving the COMPANION tab ends the preview */
   if (tab === 'runner') {
     var nav = document.createElement('div'); nav.className = 'ovNav';
     var pb = document.createElement('button'); pb.className = 'ovNavB'; pb.textContent = '\u25C0';
@@ -5389,15 +5404,16 @@ function renderCustOv() {
     else __rcRow(panel, nm, 'Locked runner — the preview above is ' + nm + ', try the look', 'BUY ' + ECONOMY.charPrice + ' \u266A', again(function () { if (!buyChar(selChar)) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.charPrice + ' \u266A'); }));
     var hint = document.createElement('div'); hint.className = 'rcSub'; hint.textContent = 'Watch the stage — every pick shows on ' + nm + ' as you make it.'; panel.appendChild(hint);
   } else if (tab === 'gear') {
-    if (selChar === 'sayori' && e.upg.spark) __pedestalRender(panel);   /* RC1.41: the Celestial Pedestal crowns Sayori's COMPANION tab */
+    if (selChar === 'sayori') __pedestalRender(panel);   /* RC1.42: THE SHOPFRONT — the Celestial Pedestal crowns Sayori's COMPANION tab for EVERY player (RC1.41's spark-ownership gate lifted on Keith's word: 'Make it visible upfront so people see it to buy it') */
     if (!u) __rcRow(panel, 'NOTHING TO CHANGE', '', null, null);
     else if (!u.key) __rcRow(panel, u.name, 'ART IN PRODUCTION', 'SOON', null, true);
-    else if (!e.upg[u.key]) __rcRow(panel, u.name, u.kind === 'COMPANION' ? 'Runs the course beside the runner' : 'The preview wears it the instant it lands', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', again(function () { if (!buyUpgrade(u.key)) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.upgradePrice + ' \u266A'); }));
+    else if (!e.upg[u.key]) { if (selChar !== 'sayori') __rcRow(panel, u.name, u.kind === 'COMPANION' ? 'Runs the course beside the runner' : 'The preview wears it the instant it lands', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', again(function () { if (!buyUpgrade(u.key)) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.upgradePrice + ' \u266A'); })); }   /* RC1.42: Sayori's standalone SPARKLES buy row is RETIRED — her duo entry below carries the identical purchase (buyUpgrade('spark'), same price, same flow), so this tab holds exactly ONE buy path per creature; her owned-state equip toggle (the else below) is untouched */
     else __rcRow(panel, u.name, e.eq[u.key] ? 'ON — watch the stage' : 'Owned — tap to equip', e.eq[u.key] ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { toggleEquip(u.key); }), false, e.eq[u.key] ? '' : 'off');
-    if (selChar === 'sayori' && e.upg.spark) {
-      __rcRow(panel, 'SPARKLES — THE PRISMATIC ALICORN', 'Radiant light, rainbow trail, and celestial speed!', window.__alicorn === 'sparkles' ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { window.__setAlicorn('sparkles'); window.__pedestalFlourish(); }), false, window.__alicorn === 'sparkles' ? '' : 'off');
-      if (!e.upg.spkblk) __rcRow(panel, 'ONYX — THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', again(function () { if (!buyUpgrade('spkblk')) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.upgradePrice + ' \u266A'); else { window.__setAlicorn('onyx'); window.__pedestalFlourish(); } }));
-      else __rcRow(panel, 'ONYX — THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', window.__alicorn === 'onyx' ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { window.__setAlicorn('onyx'); window.__pedestalFlourish(); }), false, window.__alicorn === 'onyx' ? '' : 'off');
+    if (selChar === 'sayori') {   /* RC1.42: the duo entries stand for EVERY player — an unowned creature carries her purchase inline (the existing flows), an owned one her EQUIP; every entry's body previews her on the pedestal */
+      if (!e.upg.spark) __duoWire(__rcRow(panel, 'SPARKLES — THE PRISMATIC ALICORN', 'Radiant light, rainbow trail, and celestial speed!', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', again(function () { if (!buyUpgrade('spark')) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.upgradePrice + ' \u266A'); else { window.__setAlicorn('sparkles'); window.__pedestalFlourish(); } })), 'sparkles');
+      else __duoWire(__rcRow(panel, 'SPARKLES — THE PRISMATIC ALICORN', 'Radiant light, rainbow trail, and celestial speed!', window.__alicorn === 'sparkles' ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { window.__setAlicorn('sparkles'); window.__pedestalFlourish(); }), false, window.__alicorn === 'sparkles' ? '' : 'off'), 'sparkles');
+      if (!e.upg.spkblk) __duoWire(__rcRow(panel, 'ONYX — THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', again(function () { if (!buyUpgrade('spkblk')) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.upgradePrice + ' \u266A'); else { window.__setAlicorn('onyx'); window.__pedestalFlourish(); } })), 'onyx');
+      else __duoWire(__rcRow(panel, 'ONYX — THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', window.__alicorn === 'onyx' ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { window.__setAlicorn('onyx'); window.__pedestalFlourish(); }), false, window.__alicorn === 'onyx' ? '' : 'off'), 'onyx');
     }
   } else if (tab === 'charge') {
     var sw = document.createElement('div'); sw.className = 'ovSw'; panel.appendChild(sw);
@@ -5445,6 +5461,7 @@ window.__custOvSet = function (open) {
   var tap = __custOvTapEl();
   if (open) {
     window.__dressOpen = false; if (window.__renderDress) window.__renderDress();
+    if (typeof window.__pedestalViewClear === 'function') window.__pedestalViewClear();   /* RC1.42: a fresh open starts on the equipped creature — a preview never survives a reopen */
     PV.reset(); renderCustOv();
     el.style.display = 'flex';
     if (tap) tap.style.display = 'block';
