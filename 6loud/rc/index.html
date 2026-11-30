@@ -974,7 +974,7 @@ function gateDark() {   /* Keith (v0.91): the water walk sounds 'when your feet 
   if (on === darkGateOn) return; darkGateOn = on;
   if (actx && gainDk && actx.state === 'running') gainDk.gain.setTargetAtTime(on ? stpV() : 0, actx.currentTime, 0.045);
 }
-function galGate() { return mode === 'run' && SS.on && SS.set === 'gallop' && !!grounded && !SS.scr; }   /* RC1.36: THE GALLOP GATE (Keith, 2026-11-27: the gallop sound is 'for when the alicorns are up') — a run is live AND the pair is the active runner (SS.on is __sparkTick's own verdict: Sparkles equipped, Sayori picked, mode 'run') AND she is GALLOPING ON A DECK: the grounded branch is the only one that ever sets 'gallop', so leaving the ground (jump/flight sets), the scramble (SS.scr, flap set), another runner (SS.on false), the title and a finished run all close it. The pair state decides — never the coat: the RC1.25 swap fills the same SS for Sparkles and Onyx */
+function galGate() { return mode === 'run' && SS.on && SS.set === 'gallop' && !!grounded && !SS.scr; }   /* RC1.36: THE GALLOP GATE (Keith, 2026-11-27: the gallop sound is 'for when the alicorns are up') — a run is live AND the pair is the active runner (SS.on is __sparkTick's own verdict: Sparkles equipped, Sayori picked, mode 'run') AND she is GALLOPING ON A DECK: the grounded branch is the only one that ever sets 'gallop', so leaving the ground (jump/flight sets), the scramble (SS.scr, flap set), another runner (SS.on false), the title and a finished run all close it. The pair state decides — never the creature: the creature fill (RC1.25's swap, re-keyed RC1.41) fills the same SS for Sparkles and Onyx */
 function gateGallop() {   /* hoofbeats while the alicorns are up — checked every frame next to gateSteps/gateDark, acts on change, fades at the steps' own snappy rate; the level rides a GainNode (the iOS law: an <audio> element's volume is not settable there) */
   const on = galGate();
   if (on === galGateOn) return; galGateOn = on;
@@ -1460,19 +1460,20 @@ window.__zeusMeasure = function () { return { scale: ZEUS_SCALE, dw: ZEUS_DW, dh
    THE WORN WINGS stand down while she rides (the draw gate below): Sparkles' own wings are the winged read — they show in the flap set on the double/triple; the HUD wing bar still runs. The charge halo and magnet strobe re-apply to the pair's draw so a held charge still reads. The pair's draw is also VISIBILITY-GATED (__spkVis): until the lazy frames land she draws as herself, never a vanishing runner (the loader class of bug Keith filmed on the title) — the hang gate uses the logical mount (__spkOn) and is unconditional.
    GHOST: untouched — recordings carry no mount flag and the ghost machinery draws the sister's clean frames as ever (GHOST_FOR), so a mounted run's ghost still runs as Ivey on foot. */
 const SPK_GALLOP = new Array(30), SPK_JUMP = new Array(43), SPK_FLAP = new Array(56), SPK_HOVER = new Array(22);   /* RC1.10: the struggle-hover set (v5) — the catch's own art */
-const SPK_PG = new Array(30), SPK_PJ = new Array(43), SPK_PF = new Array(56), SPK_BG = new Array(30), SPK_BJ = new Array(43), SPK_BF = new Array(56);   /* RC1.25: the coat backing stores — prismatic (v18 gallop/jump + the flight set) and BLACK (the Sparkles_BlackAlt mirrors) */
-window.__spkBlack = false; try { window.__spkBlack = localStorage.getItem('sixloudrc1_spkblack') === '1'; } catch (e) {}
-window.__spkCoat = function () { for (let i = 0; i < 30; i++) SPK_GALLOP[i] = (window.__spkBlack && SPK_BG[i]) || SPK_PG[i]; for (let i = 0; i < 43; i++) SPK_JUMP[i] = (window.__spkBlack && SPK_BJ[i]) || SPK_PJ[i]; for (let i = 0; i < 56; i++) SPK_FLAP[i] = (window.__spkBlack && SPK_BF[i]) || SPK_PF[i]; };   /* RC1.25: fill the live arrays from the active coat — every draw that reads SPK_* swaps together; a black frame still loading falls back to its prismatic twin */
-window.__spkSetBlack = function (on) { if (on && !window.__devMode) { try { var e2 = entLoad(); if (!(e2.upg && e2.upg.spkblk)) return; } catch (e) {} } window.__spkBlack = !!on;   /* RC1.27: the black coat is a bought upgrade now (1,000) — the switch refuses it unowned */ try { localStorage.setItem('sixloudrc1_spkblack', on ? '1' : '0'); } catch (e) {} window.__spkCoat(); if (typeof renderCust === 'function') renderCust(); };
-try { if (window.__spkBlack && typeof entLoad === 'function') { var ee = entLoad(); if (!ee.upg) ee.upg = {}; if (!ee.upg.spkblk) { ee.upg.spkblk = 1; entSave(ee); } } } catch (e) {}   /* RC1.27 grandfather: a coat equipped in the free RC1.25/26 window is owned, full stop */
-window.__spkCoatState = function () { return { black: !!window.__spkBlack, g0b: !!SPK_BG[0] && SPK_GALLOP[0] === SPK_BG[0], g0p: !!SPK_PG[0] && SPK_GALLOP[0] === SPK_PG[0], j0b: !!SPK_BJ[0] && SPK_JUMP[0] === SPK_BJ[0], f0b: !!SPK_BF[0] && SPK_FLAP[0] === SPK_BF[0] }; };   /* RC1.25: the checks' eyes on the coat */
-for (let i = 0; i < 30; i++) queueImg(im => { SPK_PG[i] = im; window.__spkCoat(); }, 'sparkles/gallop/f' + String(i).padStart(3, '0') + '.webp', false);
-for (let i = 0; i < 43; i++) queueImg(im => { SPK_PJ[i] = im; window.__spkCoat(); }, 'sparkles/jump/f' + String(i).padStart(3, '0') + '.webp', false);
-for (let i = 0; i < 56; i++) queueImg(im => { SPK_PF[i] = im; window.__spkCoat(); }, 'sparkles/flap/f' + String(i).padStart(3, '0') + '.webp', false);
+const SPK_PG = new Array(30), SPK_PJ = new Array(43), SPK_PF = new Array(56), SPK_BG = new Array(30), SPK_BJ = new Array(43), SPK_BF = new Array(56);   /* RC1.25: the creature backing stores — SPARKLES (prismatic v18 gallop/jump + the flight set) and ONYX (the black mirror sets). RC1.41 (Keith, 2026-11-30: 'I want onyx and sparkles to be 2 different creatures — 2 coats with 2 names dont make sense'): the COAT concept is retired — these are two creatures' sets, and the equipped CREATURE (window.__alicorn) picks which creature's sets fill the live SPK_* arrays */
+window.__alicorn = 'sparkles'; var __alLegacyBlack = false; try { var __alSaved = localStorage.getItem('sixloudrc1_alicorn'); __alLegacyBlack = localStorage.getItem('sixloudrc1_spkblack') === '1'; if (__alSaved === 'onyx' || __alSaved === 'sparkles') window.__alicorn = __alSaved; else if (__alLegacyBlack) window.__alicorn = 'onyx'; } catch (e) {}   /* RC1.41: THE EQUIPPED CREATURE (Keith, 2026-11-30: Sparkles and Onyx are TWO DIFFERENT CREATURES — the coat is retired). The selection persists in sixloudrc1_alicorn. MIGRATION: a player with no saved creature but the legacy coat flag set (sixloudrc1_spkblack '1' — she was fielding the black coat) starts with ONYX selected, because Onyx was the creature she was fielding; everyone else starts on Sparkles */
+window.__alicornOwned = function (id) { if (id === 'sparkles') return true; if (window.__devMode) return true; try { var e3 = entLoad(); return !!(e3.upg && e3.upg.spkblk); } catch (e) { return false; } };   /* RC1.41: ONYX is owned through the 'spkblk' entitlement — same key, same 1,000-note price, same purchase flow (RC1.27); it now means the player OWNS THE CREATURE ONYX. Sparkles is always owned — her availability rides the 'spark' companion upgrade, exactly as coded */
+window.__alicornApply = function () { var onx = window.__alicorn === 'onyx' && window.__alicornOwned('onyx'); for (let i = 0; i < 30; i++) SPK_GALLOP[i] = (onx && SPK_BG[i]) || SPK_PG[i]; for (let i = 0; i < 43; i++) SPK_JUMP[i] = (onx && SPK_BJ[i]) || SPK_PJ[i]; for (let i = 0; i < 56; i++) SPK_FLAP[i] = (onx && SPK_BF[i]) || SPK_PF[i]; };   /* RC1.41 (RC1.25's fill, re-keyed): fill the live arrays from the EQUIPPED CREATURE — every draw that reads SPK_* (title, preview, run, scramble, mount) follows the creature together; an Onyx frame still loading falls back to its Sparkles twin, and the apply itself enforces ownership, so an unowned Onyx selection can never fill */
+window.__setAlicorn = function (id) { if (id !== 'sparkles' && id !== 'onyx') return; if (id === 'onyx' && !window.__alicornOwned('onyx')) return;   /* RC1.41: the equip refuses an unowned creature (RC1.27's law, re-keyed) */ var changed = window.__alicorn !== id; window.__alicorn = id; try { localStorage.setItem('sixloudrc1_alicorn', id); } catch (e) {} window.__alicornApply(); if (changed && typeof window.__pedestalFx === 'function') window.__pedestalFx(id === 'onyx' ? 'burst' : 'flare'); if (typeof renderCust === 'function') renderCust(); if (window.__custOvOpen && typeof renderCustOv === 'function') renderCustOv(); };
+try { if (__alLegacyBlack && typeof entLoad === 'function') { var ee = entLoad(); if (!ee.upg) ee.upg = {}; if (!ee.upg.spkblk) { ee.upg.spkblk = 1; entSave(ee); } } } catch (e) {}   /* RC1.27 grandfather, carried into RC1.41 unchanged: a coat equipped in the free RC1.25/26 window is owned, full stop — under the creature model that reads: a player who fielded the black coat in the free window OWNS ONYX */
+window.__alicornState = function () { return { creature: window.__alicorn, ownOnyx: window.__alicornOwned('onyx'), g0b: !!SPK_BG[0] && SPK_GALLOP[0] === SPK_BG[0], g0p: !!SPK_PG[0] && SPK_GALLOP[0] === SPK_PG[0], j0b: !!SPK_BJ[0] && SPK_JUMP[0] === SPK_BJ[0], f0b: !!SPK_BF[0] && SPK_FLAP[0] === SPK_BF[0] }; };   /* RC1.41: the checks' eyes on the creature (RC1.25's reader, re-keyed) */
+for (let i = 0; i < 30; i++) queueImg(im => { SPK_PG[i] = im; window.__alicornApply(); }, 'sparkles/gallop/f' + String(i).padStart(3, '0') + '.webp', false);
+for (let i = 0; i < 43; i++) queueImg(im => { SPK_PJ[i] = im; window.__alicornApply(); }, 'sparkles/jump/f' + String(i).padStart(3, '0') + '.webp', false);
+for (let i = 0; i < 56; i++) queueImg(im => { SPK_PF[i] = im; window.__alicornApply(); }, 'sparkles/flap/f' + String(i).padStart(3, '0') + '.webp', false);
 for (let i = 0; i < 22; i++) queueImg(im => { SPK_HOVER[i] = im; }, 'sparkles-hover/f' + String(i).padStart(3, '0') + '.webp', false);   /* RC1.10: byte-identical copies of the v5 delivery (sparkles-sprites-v5-flap/flap/) */
-for (let i = 0; i < 30; i++) queueImg(im => { SPK_BG[i] = im; window.__spkCoat(); }, 'sparkles-black/gallop/f' + String(i).padStart(3, '0') + '.webp', false);   /* RC1.25: the black coat's sets (sparkles-sprites-black/) */
-for (let i = 0; i < 43; i++) queueImg(im => { SPK_BJ[i] = im; window.__spkCoat(); }, 'sparkles-black/jump/f' + String(i).padStart(3, '0') + '.webp', false);
-for (let i = 0; i < 56; i++) queueImg(im => { SPK_BF[i] = im; window.__spkCoat(); }, 'sparkles-black/flap/f' + String(i).padStart(3, '0') + '.webp', false);
+for (let i = 0; i < 30; i++) queueImg(im => { SPK_BG[i] = im; window.__alicornApply(); }, 'sparkles-black/gallop/f' + String(i).padStart(3, '0') + '.webp', false);   /* RC1.25: ONYX's sets (sparkles-sprites-black/) */
+for (let i = 0; i < 43; i++) queueImg(im => { SPK_BJ[i] = im; window.__alicornApply(); }, 'sparkles-black/jump/f' + String(i).padStart(3, '0') + '.webp', false);
+for (let i = 0; i < 56; i++) queueImg(im => { SPK_BF[i] = im; window.__alicornApply(); }, 'sparkles-black/flap/f' + String(i).padStart(3, '0') + '.webp', false);
 const SPK_SCALE = 0.676;   /* RC1.29 (Keith, 2026-11-26: 'sparkles and sayori look smaller'): +8% over FORK 139's 0.6259 fit — the pair stands ~309 units at the crown; SPK_CYCLE rescales by the same ratio so her feet still track the ground */   /* 286 / ((897 - 183) * PX2U) — the pair stands 286 units at the crown (Keith) */
 const SPK_UPM = 340 * PX2U * SPK_SCALE;   /* world units per metre of capture travel */
 const SPK_CYCLE = 560;   /* RC1.36 (Keith's playtest, 2026-11-27: 'Alicorns feet are moving too slow'): MEASURED off the shipped gallop art — through a hoof's contact the near-ground clusters sweep backward ~43 canvas px/frame (hind track frames 0-6 ~37 px/f, fore track frames 11-16 ~49 px/f), so the art's own native stride is ~43 x 60 x 0.5 s x PX2U x SPK_SCALE ~ 560 units (3.8 m at SPK_UPM, ~1.33x her 2.86 m body — a true gallop's stride, native at ~1,120 u/s, her near-top speed); at 720 her hooves tracked only ~0.77x of ground speed through contact and dragged. The ghost/preview replay divides by this same constant and inherits the fix. */   /* RC1.29: 667 x (0.676 / 0.6259) — the stride rescales with SPK_SCALE */   /* RC1.24 (Keith's playtest fix): one gallop cycle per 667 units of advance — the v18 sprint's 4.90 m stride at the pair's OWN SPK_UPM (340 x PX2U x SPK_SCALE = 136.19 units/m). RC1.23's 1066 was derived off ZEUS_UPM by mistake and left her feet tracking at 0.63x ground speed — the skating Keith caught on video. */
@@ -4777,7 +4778,7 @@ function buyChar(id) {
   return true;
 }
 function buyUpgrade(key) {
-  if (key !== 'zeus' && key !== 'spark' && key !== 'lalt' && key !== 'yalt' && key !== 'spkblk') return false;   /* RC1.27: spkblk = the black coat, priced on this shelf at Keith's ruling (1,000) */   /* only the four real upgrades exist — 6lade's costume slot is the placeholder now, nothing to sell there yet */
+  if (key !== 'zeus' && key !== 'spark' && key !== 'lalt' && key !== 'yalt' && key !== 'spkblk') return false;   /* RC1.27: spkblk priced on this shelf at Keith's ruling (1,000) — RC1.41: spkblk = ONYX, the second alicorn; buying it buys the CREATURE */   /* only the four real upgrades exist — 6lade's costume slot is the placeholder now, nothing to sell there yet */
   var e = entLoad();
   if (e.upg[key]) return false;
   if (window.__devMode) { __rcMsg('custMsg', 'DEVELOPER MODE — ALREADY UNLOCKED'); return false; }   /* RC1.1: the overlay never transacts — the entitlement record stays exactly as it was */
@@ -4878,9 +4879,9 @@ function renderCust() {
     else __rcRow(cl, '↳ ' + u.name, u.sub, e.eq[u.key] ? 'EQUIPPED ✓' : 'EQUIP', function () { toggleEquip(u.key); }, false, e.eq[u.key] ? '' : 'off');
   });
   if (e.upg.spark) {
-    __rcRow(cl, '\u21B3 SPARKLES COAT \u2014 PRISMATIC', 'Her rainbow coat', window.__spkBlack ? 'EQUIP' : 'EQUIPPED \u2713', function () { window.__spkSetBlack(false); }, false, window.__spkBlack ? 'off' : '');
-    if (!e.upg.spkblk) __rcRow(cl, '\u21B3 ONYX \u2014 THE BLACK COAT', 'Sparkles\' black coat has a name now \u2014 Onyx. She goes black everywhere: stage, preview, run', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', function () { if (buyUpgrade('spkblk')) window.__spkSetBlack(true); });
-    else __rcRow(cl, '\u21B3 ONYX \u2014 THE BLACK COAT', 'Sparkles\' black coat has a name now \u2014 Onyx. She goes black everywhere: stage, preview, run', window.__spkBlack ? 'EQUIPPED \u2713' : 'EQUIP', function () { window.__spkSetBlack(true); }, false, window.__spkBlack ? '' : 'off');
+    __rcRow(cl, '\u21B3 SPARKLES \u2014 THE PRISMATIC ALICORN', 'Radiant light, rainbow trail, and celestial speed!', window.__alicorn === 'sparkles' ? 'EQUIPPED \u2713' : 'EQUIP', function () { window.__setAlicorn('sparkles'); }, false, window.__alicorn === 'sparkles' ? '' : 'off');
+    if (!e.upg.spkblk) __rcRow(cl, '\u21B3 ONYX \u2014 THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', function () { if (buyUpgrade('spkblk')) window.__setAlicorn('onyx'); });
+    else __rcRow(cl, '\u21B3 ONYX \u2014 THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', window.__alicorn === 'onyx' ? 'EQUIPPED \u2713' : 'EQUIP', function () { window.__setAlicorn('onyx'); }, false, window.__alicorn === 'onyx' ? '' : 'off');
   }
   var sl = __rcEl('skipList'); if (sl) {
     sl.innerHTML = '';
@@ -5272,6 +5273,80 @@ function __custOvTapEl() {
   });
   return el;
 }
+/* ============ RC1.41: THE CELESTIAL PEDESTAL (Keith, 2026-11-30, on his
+   Gemini "Epic Presentation for Sparkles Alicorn" design) — the top of the
+   Customize deck's COMPANION tab is a live twilight-indigo stage playing
+   the SELECTED creature's showcase loop (presentation/{sparkles,onyx}-
+   showcase, baked by tools/bake_alicorn_showcase.py: 360f each, 512x512
+   WebP q86). The sets queue LAZILY per creature, the first time the
+   pedestal shows her (the RC1.40 pattern: 360 background frames at boot
+   would starve the core queue); while her frames are missing the
+   pedestal falls back to the companion's own gallop draw, so the stage
+   never waits and never blanks. Switching the pedestal to Onyx fires a
+   violet shadow burst, to Sparkles a prism flare (__setAlicorn stamps
+   them); equipping either fires a short prism sky-beam flourish (the
+   entries stamp it). Presentation layer only — no state beyond the
+   creature selection and ownership that already exist. */
+const SPK_SHOW = new Array(360), ONX_SHOW = new Array(360);
+const PED = { cv: null, cx: null, queued: {}, fxKind: null, fxT: -9, beamT: -9, src: null, idx: 0, drawn: false, raf: 0 };
+function alicornShowQueue(id) { if (PED.queued[id]) return; PED.queued[id] = true; const arr = id === 'onyx' ? ONX_SHOW : SPK_SHOW, pre = id === 'onyx' ? 'onyx/showcase/loop/f' : 'sparkles/showcase/loop/f'; for (let i = 0; i < 360; i++) queueImg(im => { arr[i] = im; }, pre + String(i).padStart(3, '0') + '.webp', false); pumpQ(); }   /* RC1.41: fired once per creature, from the pedestal — and it KICKS the pump (the RC1.40 lesson: queueImg alone never starts a job) */
+window.__pedestalFx = function (kind) { PED.fxKind = kind; PED.fxT = time; };
+window.__pedestalFlourish = function () { PED.beamT = time; };
+window.__pedestalState = function () { return { creature: window.__alicorn, src: PED.src, idx: PED.idx, drawn: PED.drawn, loadedS: SPK_SHOW.filter(im => im && im.naturalWidth).length, loadedO: ONX_SHOW.filter(im => im && im.naturalWidth).length, fx: PED.fxKind, beam: time - PED.beamT < 0.9 }; };   /* RC1.41: the pedestal state reader (suite S70 + the proof shutters) */
+window.__pedestalVoid = function (id, i) { if (id === 'onyx') ONX_SHOW[i] = null; else SPK_SHOW[i] = null; };   /* RC1.41: the suite's missing-frame hand */
+(function () { var css = document.createElement('style'); css.textContent = '#custOv .pedWrap { text-align:center; margin:2px 0 9px; }' + '#custOv .pedCrest { font-family:\'Luckiest Guy\',cursive; color:#ffd94d; font-size:11px; letter-spacing:.22em; }' + '#custOv .pedDuo { font-family:\'Luckiest Guy\',cursive; color:#fff; font-size:19px; letter-spacing:.06em; margin-top:1px; text-shadow:0 2px 0 rgba(58,21,3,.55); }' + '#custOv .pedSub { font-family:\'Luckiest Guy\',cursive; color:rgba(255,217,77,.75); font-size:10px; letter-spacing:.3em; margin-bottom:4px; }' + '#custOv .pedStage { width:100%; border-radius:12px; border:1px solid rgba(255,217,77,.35); display:block; }'; if (document.head || document.body) (document.head || document.body).appendChild(css); })();
+function __pedestalRender(panel) {
+  var wrap = document.createElement('div'); wrap.className = 'pedWrap';
+  var crest = document.createElement('div'); crest.className = 'pedCrest'; crest.textContent = '\u2726 MYTHIC COMPANION \u2726'; wrap.appendChild(crest);
+  var duo = document.createElement('div'); duo.className = 'pedDuo'; duo.textContent = 'SPARKLES & ONYX'; wrap.appendChild(duo);
+  var sub2 = document.createElement('div'); sub2.className = 'pedSub'; sub2.textContent = 'THE CELESTIAL DUO'; wrap.appendChild(sub2);
+  var cv = document.createElement('canvas'); cv.className = 'pedStage'; cv.width = 720; cv.height = 470; wrap.appendChild(cv);
+  panel.appendChild(wrap);
+  PED.cv = cv; try { PED.cx = cv.getContext('2d'); } catch (e) { PED.cx = null; }
+  alicornShowQueue(window.__alicorn);
+  window.__pedestalDraw();
+  __pedestalAnim();
+}
+function __pedestalAnim() {
+  if (PED.raf) return;
+  var tick = function () {
+    PED.raf = 0;
+    if (!window.__custOvOpen || window.__custTab !== 'gear' || selChar !== 'sayori' || !PED.cv) return;
+    window.__pedestalDraw();
+    if (typeof requestAnimationFrame === 'function') PED.raf = requestAnimationFrame(tick);
+  };
+  if (typeof requestAnimationFrame === 'function') PED.raf = requestAnimationFrame(tick);
+}
+window.__pedestalDraw = function () {
+  var cx = PED.cx, cv = PED.cv; if (!cx || !cv) { PED.drawn = false; return; }
+  var W = cv.width || 720, H = cv.height || 470;
+  var id = window.__alicorn; alicornShowQueue(id);
+  var g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#241647'); g.addColorStop(0.62, '#170f31'); g.addColorStop(1, '#0d0721');
+  cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+  var rg = cx.createRadialGradient(W / 2, H * 0.60, 10, W / 2, H * 0.60, W * 0.55); rg.addColorStop(0, id === 'onyx' ? 'rgba(150,110,255,0.20)' : 'rgba(255,205,110,0.20)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = rg; cx.fillRect(0, 0, W, H);
+  var h1 = function (i) { var s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };   /* deterministic mote seeds — the draw rolls no dice, so a proof still is the game's still */
+  for (var i = 0; i < 16; i++) { var fr = (h1(i * 3 + 1) + time * 0.03 * (0.5 + h1(i * 3 + 3))) % 1, mx = h1(i * 3 + 2) * W, my = H * (1 - fr) - 8, sz = 1.2 + h1(i * 3 + 3) * 2.4; cx.fillStyle = i % 4 === 0 ? 'rgba(255,217,77,0.85)' : 'rgba(255,244,214,0.6)'; cx.beginPath(); cx.arc(mx, my, sz, 0, 6.2832); cx.fill(); }
+  cx.fillStyle = 'rgba(255,217,77,0.5)'; cx.font = '20px serif';
+  for (var n = 0; n < 3; n++) { var nf = (h1(n * 7 + 5) + time * 0.021) % 1; cx.fillText('\u266A', h1(n * 7 + 6) * (W - 30) + 8, H * (1 - nf) - 6); }
+  var cy = H * 0.865;   /* the glowing cloud base she stands on */
+  cx.save(); cx.shadowColor = 'rgba(255,255,255,0.9)'; cx.shadowBlur = 22; cx.fillStyle = 'rgba(246,248,255,0.96)';
+  cx.beginPath(); cx.ellipse(W / 2, cy, W * 0.335, H * 0.062, 0, 0, 6.2832); cx.fill();
+  cx.beginPath(); cx.ellipse(W / 2 - W * 0.17, cy + 3, W * 0.17, H * 0.045, 0, 0, 6.2832); cx.fill();
+  cx.beginPath(); cx.ellipse(W / 2 + W * 0.18, cy + 3, W * 0.16, H * 0.043, 0, 0, 6.2832); cx.fill(); cx.restore();
+  var arr = id === 'onyx' ? ONX_SHOW : SPK_SHOW, idx = Math.floor(time * 60) % 360, im = arr[idx];
+  PED.idx = idx; PED.drawn = false;
+  if (im && im.naturalWidth) { var dh = H * 0.96, dw = dh; cx.drawImage(im, W / 2 - dw / 2, cy + H * 0.028 - dh, dw, dh); PED.src = 'showcase'; PED.drawn = true; }
+  else { var gf = SPK_GALLOP[Math.floor(time * 30) % 30]; if (gf && gf.naturalWidth) { var gh2 = H * 0.88, gw2 = gh2 * (gf.naturalWidth / gf.naturalHeight); cx.drawImage(gf, W / 2 - gw2 / 2, cy + H * 0.03 - gh2, gw2, gh2); PED.src = 'gallop'; PED.drawn = true; } else PED.src = null; }   /* RC1.41: the loader law on the pedestal — a frame not yet decoded falls back to the companion's gallop draw (the live arrays, so the fallback already follows the equipped creature) */
+  var ft = time - PED.fxT;
+  if (PED.fxKind && ft >= 0 && ft < 0.7) { var fp = ft / 0.7, fx0 = W / 2, fy0 = cy - H * 0.34;
+    if (PED.fxKind === 'burst') { cx.save(); cx.globalAlpha = (1 - fp) * 0.85; cx.strokeStyle = '#a678ff'; cx.lineWidth = 5 * (1 - fp) + 1; cx.beginPath(); cx.arc(fx0, fy0, 20 + fp * W * 0.42, 0, 6.2832); cx.stroke(); var bg2 = cx.createRadialGradient(fx0, fy0, 4, fx0, fy0, 30 + fp * W * 0.4); bg2.addColorStop(0, 'rgba(120,70,220,0.55)'); bg2.addColorStop(1, 'rgba(120,70,220,0)'); cx.fillStyle = bg2; cx.fillRect(0, 0, W, H); cx.restore(); }
+    else { cx.save(); cx.globalAlpha = (1 - fp) * 0.9; cx.translate(fx0, fy0); for (var r2 = 0; r2 < 8; r2++) { cx.rotate(6.2832 / 8); var lg = cx.createLinearGradient(0, 0, 0, -(30 + fp * W * 0.36)); lg.addColorStop(0, 'rgba(255,240,190,0.95)'); lg.addColorStop(1, 'rgba(255,150,220,0)'); cx.fillStyle = lg; cx.fillRect(-3, -(30 + fp * W * 0.36), 6, 30 + fp * W * 0.36); } cx.restore(); }
+  }
+  var bt = time - PED.beamT;
+  if (bt >= 0 && bt < 0.9) { var bp = bt / 0.9, ba = bp < 0.25 ? bp / 0.25 : 1 - (bp - 0.25) / 0.75; cx.save(); cx.globalAlpha = Math.max(0, ba) * 0.75; var bw = W * 0.30 * (1 - bp * 0.4), bgr = cx.createLinearGradient(W / 2 - bw / 2, 0, W / 2 + bw / 2, 0); bgr.addColorStop(0, 'rgba(140,220,255,0)'); bgr.addColorStop(0.3, 'rgba(255,170,230,0.55)'); bgr.addColorStop(0.5, 'rgba(255,250,215,0.95)'); bgr.addColorStop(0.7, 'rgba(170,255,200,0.55)'); bgr.addColorStop(1, 'rgba(140,220,255,0)'); cx.fillStyle = bgr; cx.fillRect(W / 2 - bw / 2, 0, bw, cy); cx.restore(); }
+  cx.fillStyle = 'rgba(255,217,77,0.95)'; cx.font = '22px "Luckiest Guy", cursive'; cx.textAlign = 'center'; cx.fillText(id === 'onyx' ? 'ONYX' : 'SPARKLES', W / 2, H - 10); cx.textAlign = 'left';
+};
+
 function renderCustOv() {
   var el = __custOvEl(); if (!el) return;
   var e = __rcEntView();
@@ -5314,14 +5389,15 @@ function renderCustOv() {
     else __rcRow(panel, nm, 'Locked runner — the preview above is ' + nm + ', try the look', 'BUY ' + ECONOMY.charPrice + ' \u266A', again(function () { if (!buyChar(selChar)) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.charPrice + ' \u266A'); }));
     var hint = document.createElement('div'); hint.className = 'rcSub'; hint.textContent = 'Watch the stage — every pick shows on ' + nm + ' as you make it.'; panel.appendChild(hint);
   } else if (tab === 'gear') {
+    if (selChar === 'sayori' && e.upg.spark) __pedestalRender(panel);   /* RC1.41: the Celestial Pedestal crowns Sayori's COMPANION tab */
     if (!u) __rcRow(panel, 'NOTHING TO CHANGE', '', null, null);
     else if (!u.key) __rcRow(panel, u.name, 'ART IN PRODUCTION', 'SOON', null, true);
     else if (!e.upg[u.key]) __rcRow(panel, u.name, u.kind === 'COMPANION' ? 'Runs the course beside the runner' : 'The preview wears it the instant it lands', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', again(function () { if (!buyUpgrade(u.key)) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.upgradePrice + ' \u266A'); }));
     else __rcRow(panel, u.name, e.eq[u.key] ? 'ON — watch the stage' : 'Owned — tap to equip', e.eq[u.key] ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { toggleEquip(u.key); }), false, e.eq[u.key] ? '' : 'off');
     if (selChar === 'sayori' && e.upg.spark) {
-      __rcRow(panel, 'COAT — PRISMATIC', 'Her rainbow coat', window.__spkBlack ? 'EQUIP' : 'EQUIPPED \u2713', again(function () { window.__spkSetBlack(false); }), false, window.__spkBlack ? 'off' : '');
-      if (!e.upg.spkblk) __rcRow(panel, 'ONYX — THE BLACK COAT', 'Sparkles\' black coat has a name now — Onyx. She goes black everywhere', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', again(function () { if (!buyUpgrade('spkblk')) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.upgradePrice + ' \u266A'); else window.__spkSetBlack(true); }));
-      else __rcRow(panel, 'ONYX — THE BLACK COAT', 'Sparkles\' black coat has a name now — Onyx. She goes black everywhere', window.__spkBlack ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { window.__spkSetBlack(true); }), false, window.__spkBlack ? '' : 'off');
+      __rcRow(panel, 'SPARKLES — THE PRISMATIC ALICORN', 'Radiant light, rainbow trail, and celestial speed!', window.__alicorn === 'sparkles' ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { window.__setAlicorn('sparkles'); window.__pedestalFlourish(); }), false, window.__alicorn === 'sparkles' ? '' : 'off');
+      if (!e.upg.spkblk) __rcRow(panel, 'ONYX — THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', 'BUY ' + ECONOMY.upgradePrice + ' \u266A', again(function () { if (!buyUpgrade('spkblk')) __ovMsg('NOT ENOUGH NOTES — ' + ECONOMY.upgradePrice + ' \u266A'); else { window.__setAlicorn('onyx'); window.__pedestalFlourish(); } }));
+      else __rcRow(panel, 'ONYX — THE CELESTIAL ONYX', 'Harness shadow flight and midnight speed!', window.__alicorn === 'onyx' ? 'EQUIPPED \u2713' : 'EQUIP', again(function () { window.__setAlicorn('onyx'); window.__pedestalFlourish(); }), false, window.__alicorn === 'onyx' ? '' : 'off');
     }
   } else if (tab === 'charge') {
     var sw = document.createElement('div'); sw.className = 'ovSw'; panel.appendChild(sw);
@@ -5386,7 +5462,7 @@ window.__custOvSet = function (open) {
   setInterval(function () {
     if (!window.__custOvOpen) return;
     if (!(typeof mode === 'string' && mode === 'title')) { window.__custOvSet(false); return; }
-    var s = [selChar, window.__notes || 0, window.__devMode ? 1 : 0, JSON.stringify(entLoad()), window.__spkBlack ? 'B' : 'P'].join('|');
+    var s = [selChar, window.__notes || 0, window.__devMode ? 1 : 0, JSON.stringify(entLoad()), window.__alicorn === 'onyx' ? 'O' : 'S'].join('|');
     if (s !== sig) { sig = s; renderCustOv(); }
   }, 300);
   window.addEventListener('click', function (e) {
