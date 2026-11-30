@@ -5294,13 +5294,24 @@ function __custOvTapEl() {
    its list), each unowned entry carries her purchase inline, and
    tapping an entry's body PREVIEWS that creature's loop on the
    stage (PED.view: in-memory only, resets on reopen / tab-leave /
-   equip; the equipped creature never leaves the live sets). */
+   equip; the equipped creature never leaves the live sets).
+   RC1.43 (Keith, 2026-11-30: "These rotations look stiff"): THE
+   SOFTENING — code-side only, no new art (the Blender re-render
+   with real idle life is specced separately). The pedestal draw
+   gains a gentle bob (at most PED_BOB_U units, PED_BOB_PERIOD s),
+   a scale-breath (1.000 to 1 + PED_BREATH, PED_BREATH_PERIOD s,
+   anchored at her seat line so her feet never slide) and a
+   PED_SEAM_F-frame crossfade where the showcase loop wraps. The
+   bob and the breath are pure functions of PED.t, the pedestal's
+   own accumulated DISPLAYED time — it freezes while neither
+   COMPANION surface is up; the seam rides the playback phase. */
 const SPK_SHOW = new Array(360), ONX_SHOW = new Array(360);
-const PED = { cv: null, cx: null, queued: {}, fxKind: null, fxT: -9, beamT: -9, src: null, idx: 0, drawn: false, raf: 0, view: null };   /* RC1.42: PED.view is the creature being LOOKED at (the shopfront preview) — in-memory only, never persisted, never applied to the live sets */
+const PED_BOB_U = 3, PED_BOB_PERIOD = 3.2, PED_BREATH = 0.015, PED_BREATH_PERIOD = 4.7, PED_SEAM_F = 8;   /* RC1.43: THE SOFTENING dials — bob amplitude (draw units) + period (s), breath depth (added scale) + period (s), seam crossfade window (frames). The bob and breath periods deliberately differ so the two never sync into a mechanical pattern; a future dial is one edit here */
+const PED = { cv: null, cx: null, queued: {}, fxKind: null, fxT: -9, beamT: -9, src: null, idx: 0, drawn: false, raf: 0, view: null, t: 0, tMark: -1, sBob: 0, sScl: 1, sBase: 0, sSeamQ: 0, sDraws: 0, sOutA: 1, sInA: 0 };   /* RC1.43: PED.t is the softening clock (accumulated DISPLAYED time, frozen off-tab), PED.tMark its last fold of the global clock; the s* fields record the last draw's softening values for the state reader */   /* RC1.42: PED.view is the creature being LOOKED at (the shopfront preview) — in-memory only, never persisted, never applied to the live sets */
 function alicornShowQueue(id) { if (PED.queued[id]) return; PED.queued[id] = true; const arr = id === 'onyx' ? ONX_SHOW : SPK_SHOW, pre = id === 'onyx' ? 'onyx/showcase/loop/f' : 'sparkles/showcase/loop/f'; for (let i = 0; i < 360; i++) queueImg(im => { arr[i] = im; }, pre + String(i).padStart(3, '0') + '.webp', false); pumpQ(); }   /* RC1.41: fired once per creature, from the pedestal — and it KICKS the pump (the RC1.40 lesson: queueImg alone never starts a job) */
 window.__pedestalFx = function (kind) { PED.fxKind = kind; PED.fxT = time; };
 window.__pedestalFlourish = function () { PED.beamT = time; };
-window.__pedestalState = function () { return { creature: window.__alicorn, view: PED.view, show: PED.view || window.__alicorn,   /* RC1.42: view = the preview up now (null = none); show = the creature on the stage */ src: PED.src, idx: PED.idx, drawn: PED.drawn, loadedS: SPK_SHOW.filter(im => im && im.naturalWidth).length, loadedO: ONX_SHOW.filter(im => im && im.naturalWidth).length, fx: PED.fxKind, beam: time - PED.beamT < 0.9 }; };   /* RC1.41: the pedestal state reader (suite S70 + the proof shutters) */
+window.__pedestalState = function () { return { creature: window.__alicorn, view: PED.view, show: PED.view || window.__alicorn,   /* RC1.42: view = the preview up now (null = none); show = the creature on the stage */ src: PED.src, idx: PED.idx, drawn: PED.drawn, loadedS: SPK_SHOW.filter(im => im && im.naturalWidth).length, loadedO: ONX_SHOW.filter(im => im && im.naturalWidth).length, fx: PED.fxKind, beam: time - PED.beamT < 0.9, soft: { t: PED.t, bob: PED.sBob, scl: PED.sScl, base: PED.sBase, seamQ: PED.sSeamQ, draws: PED.sDraws, outA: PED.sOutA, inA: PED.sInA } }; };   /* RC1.43: soft = the softening readout (suite S72 + the proof shutters) */   /* RC1.41: the pedestal state reader (suite S70 + the proof shutters) */
 window.__pedestalVoid = function (id, i) { if (id === 'onyx') ONX_SHOW[i] = null; else SPK_SHOW[i] = null; };   /* RC1.41: the suite's missing-frame hand */
 window.__pedestalShow = function () { return PED.view || window.__alicorn; };   /* RC1.42: the creature ON THE STAGE — the preview if one is up, else the equipped creature */
 window.__pedestalViewClear = function () { PED.view = null; };   /* RC1.42: end the preview (reopen / tab-leave / equip call this) */
@@ -5331,6 +5342,8 @@ function __pedestalAnim() {
   };
   if (typeof requestAnimationFrame === 'function') PED.raf = requestAnimationFrame(tick);
 }
+function __pedestalLive() { var flat = false; try { var cp = __rcEl('custPage'); flat = !!(cp && cp.style && cp.style.display === 'block'); } catch (e) {} return !!((window.__custOvOpen && window.__custTab === 'gear' && selChar === 'sayori') || flat); }   /* RC1.43: a COMPANION surface is up — the deck's gear tab on Sayori, or the flat CUSTOMIZE page (the same gate the anim loop runs on); the softening clock only runs while this holds */
+function __pedSoft() { var t = PED.t; return { bob: PED_BOB_U * Math.sin(6.2831853 * t / PED_BOB_PERIOD), scl: 1 + PED_BREATH * (0.5 - 0.5 * Math.cos(6.2831853 * t / PED_BREATH_PERIOD)) }; }   /* RC1.43: the softening as a pure function of PED.t — the bob a plain sine (0 at every period boundary, |bob| never past PED_BOB_U), the breath a raised cosine (1.000 at t = 0, peaking at 1 + PED_BREATH) */
 window.__pedestalDraw = function () {
   var cx = PED.cx, cv = PED.cv; if (!cx || !cv) { PED.drawn = false; return; }
   var W = cv.width || 720, H = cv.height || 470;
@@ -5349,8 +5362,17 @@ window.__pedestalDraw = function () {
   cx.beginPath(); cx.ellipse(W / 2 + W * 0.18, cy + 3, W * 0.16, H * 0.043, 0, 0, 6.2832); cx.fill(); cx.restore();
   var arr = id === 'onyx' ? ONX_SHOW : SPK_SHOW, idx = Math.floor(time * 60) % 360, im = arr[idx];
   PED.idx = idx; PED.drawn = false;
-  if (im && im.naturalWidth) { var dh = H * 0.96, dw = dh; cx.drawImage(im, W / 2 - dw / 2, cy + H * 0.028 - dh, dw, dh); PED.src = 'showcase'; PED.drawn = true; }
-  else { var gb42 = id === 'onyx' ? SPK_BG : SPK_PG, gf = gb42[Math.floor(time * 30) % 30] || SPK_GALLOP[Math.floor(time * 30) % 30];   /* RC1.42: the fallback gallop is the SHOWN creature's own set first, so a preview never flashes the other creature; the live arrays stay the last resort */ if (gf && gf.naturalWidth) { var gh2 = H * 0.88, gw2 = gh2 * (gf.naturalWidth / gf.naturalHeight); cx.drawImage(gf, W / 2 - gw2 / 2, cy + H * 0.03 - gh2, gw2, gh2); PED.src = 'gallop'; PED.drawn = true; } else PED.src = null; }   /* RC1.41: the loader law on the pedestal — a frame not yet decoded falls back to the companion's gallop draw (the shown creature's own gallop set first since RC1.42, the live arrays behind it) */
+  if (PED.tMark < 0) PED.tMark = time;   /* RC1.43: the softening clock — each draw folds the global clock's delta (clamped to [0, 0.25] s) into PED.t ONLY while a COMPANION surface is up, so the bob and the breath freeze off-tab instead of jumping on return */
+  var pdt43 = time - PED.tMark; PED.tMark = time; if (pdt43 < 0) pdt43 = 0; if (pdt43 > 0.25) pdt43 = 0.25;
+  if (__pedestalLive()) PED.t += pdt43;
+  var sf43 = __pedSoft(), bob43 = sf43.bob, scl43 = sf43.scl;
+  PED.sBob = bob43; PED.sScl = scl43; PED.sSeamQ = 0; PED.sDraws = 0; PED.sOutA = 1; PED.sInA = 0;
+  if (im && im.naturalWidth) { var dh = H * 0.96 * scl43, dw = dh, dx43 = W / 2 - dw / 2, dy43 = cy + H * 0.028 - dh - bob43; PED.sBase = cy + H * 0.028 - bob43;   /* RC1.43: the breath scales about her seat line — the bottom edge (cy + H*0.028) is invariant under the scale, only the bob moves it — and the bob rides the y offset */
+    var ph43 = (time * 60) % 360, q43 = ph43 >= 360 - PED_SEAM_F ? (ph43 - (360 - PED_SEAM_F)) / PED_SEAM_F : 0, im043 = arr[0];
+    if (q43 > 0 && im043 && im043.naturalWidth) { cx.save(); cx.globalAlpha = 1 - q43; cx.drawImage(im, dx43, dy43, dw, dh); cx.globalAlpha = q43; cx.drawImage(im043, dx43, dy43, dw, dh); cx.restore(); PED.sSeamQ = q43; PED.sOutA = 1 - q43; PED.sInA = q43; PED.sDraws = 2; }   /* RC1.43: THE SEAM — across the loop's last PED_SEAM_F frames the tail frame dissolves into the loop's own opening frame: the two alphas sum to 1 at every instant (exactly one creature on stage), and the blend lands ON frame 0, so the wrap itself never snaps */
+    else { cx.drawImage(im, dx43, dy43, dw, dh); PED.sDraws = 1; }
+    PED.src = 'showcase'; PED.drawn = true; }
+  else { var gb42 = id === 'onyx' ? SPK_BG : SPK_PG, gf = gb42[Math.floor(time * 30) % 30] || SPK_GALLOP[Math.floor(time * 30) % 30];   /* RC1.42: the fallback gallop is the SHOWN creature's own set first, so a preview never flashes the other creature; the live arrays stay the last resort */ if (gf && gf.naturalWidth) { var gh2 = H * 0.88 * scl43, gw2 = gh2 * (gf.naturalWidth / gf.naturalHeight); cx.drawImage(gf, W / 2 - gw2 / 2, cy + H * 0.03 - gh2 - bob43, gw2, gh2); PED.src = 'gallop'; PED.drawn = true; PED.sDraws = 1; PED.sBase = cy + H * 0.03 - bob43; }   /* RC1.43: the fallback wears the same bob + breath (scaled about its own seat line), so the stage motion never snaps while showcase frames are landing */ else PED.src = null; }   /* RC1.41: the loader law on the pedestal — a frame not yet decoded falls back to the companion's gallop draw (the shown creature's own gallop set first since RC1.42, the live arrays behind it) */
   var ft = time - PED.fxT;
   if (PED.fxKind && ft >= 0 && ft < 0.7) { var fp = ft / 0.7, fx0 = W / 2, fy0 = cy - H * 0.34;
     if (PED.fxKind === 'burst') { cx.save(); cx.globalAlpha = (1 - fp) * 0.85; cx.strokeStyle = '#a678ff'; cx.lineWidth = 5 * (1 - fp) + 1; cx.beginPath(); cx.arc(fx0, fy0, 20 + fp * W * 0.42, 0, 6.2832); cx.stroke(); var bg2 = cx.createRadialGradient(fx0, fy0, 4, fx0, fy0, 30 + fp * W * 0.4); bg2.addColorStop(0, 'rgba(120,70,220,0.55)'); bg2.addColorStop(1, 'rgba(120,70,220,0)'); cx.fillStyle = bg2; cx.fillRect(0, 0, W, H); cx.restore(); }
