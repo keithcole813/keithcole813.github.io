@@ -156,6 +156,36 @@
   .or-row{display:flex; align-items:center; gap:10px; margin:14px 0 2px; color:var(--faint); font-size:11px; font-weight:800; letter-spacing:.12em}
   .or-row::before,.or-row::after{content:""; height:1px; background:var(--line); flex:1}
 
+  /* Keith's LUT Pack library */
+  .pack-note{margin:8px 0 0; font-size:12px; color:var(--faint); line-height:1.55}
+  .pack-note .mono{font-size:11px; color:var(--muted)}
+  .pack-filter{
+    width:100%; margin-top:12px; font-family:inherit; font-size:13.5px; font-weight:600;
+    padding:10px 12px; border:1px solid var(--line2); border-radius:9px; background:var(--bg2); color:var(--text); min-height:44px;
+  }
+  .pack-group{margin-top:14px}
+  .pack-group h3{
+    margin:0 0 8px; font-size:12px; font-family:"Archivo",sans-serif; font-weight:800;
+    text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+    display:flex; align-items:baseline; gap:8px;
+  }
+  .pack-group h3 .count{font-family:"IBM Plex Mono",monospace; font-size:11px; font-weight:600; color:var(--faint); letter-spacing:0; text-transform:none}
+  .pack-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(138px,1fr)); gap:7px}
+  .pack-item{
+    border:1px solid var(--line); border-radius:9px; background:var(--panel2); color:var(--text);
+    font-family:inherit; font-size:12px; font-weight:700; line-height:1.3; text-align:left;
+    padding:8px 9px; cursor:pointer; min-height:44px; overflow:hidden;
+  }
+  .pack-item:hover{border-color:var(--text)}
+  .pack-item[aria-pressed="true"]{border-color:var(--accent); box-shadow:0 0 0 1.5px var(--accent)}
+  .pack-item:disabled{opacity:.6; cursor:wait}
+  .pack-item .pstat{display:none; margin-top:4px; font-size:11px; font-weight:700; line-height:1.4}
+  .pack-item.loading .pstat{display:block; color:var(--muted)}
+  .pack-item.error{border-color:var(--bad)}
+  .pack-item.error .pstat{display:block; color:var(--bad)}
+  .pack-empty{display:none; margin:12px 0 0; font-size:12.5px; color:var(--muted); line-height:1.5}
+  .pack-empty.show{display:block}
+
   /* Strength */
   .strength-top{display:flex; align-items:baseline; justify-content:space-between; gap:12px}
   .strength-value{font-family:"Archivo",sans-serif; font-weight:900; font-size:52px; line-height:1; letter-spacing:-.03em}
@@ -348,6 +378,12 @@
         <div class="or-row">OR TRY A BUILT-IN LOOK</div>
         <div class="presets" id="presets" role="group" aria-label="Built-in looks"></div>
         <p style="margin:10px 0 0; font-size:12px; color:var(--faint); line-height:1.5">Built-ins are generated in the app at size 32 — handy for a quick test before you load your own pack. Your OBS HALD PNGs (512×512) load straight from the picker above.</p>
+
+        <div class="or-row">KEITH'S LUT PACK</div>
+        <p class="pack-note">Your 76-look film pack, built in. Tap a look and it loads on its own — nothing is downloaded until you tap. The names read <span class="mono">brand_stock_speed_variant</span>: <span class="mono">kodak_portra_160nc</span> = Kodak · Portra · ISO 160 · NC (natural colour); <span class="mono">plus</span> is the Plus version, <span class="mono">vc</span> vivid colour, <span class="mono">t</span> tungsten, and the Eastman Double X numbers are development minutes.</p>
+        <input type="search" class="pack-filter" id="packFilter" placeholder="Filter the pack — try “portra” or “agfa”…" aria-label="Filter Keith's LUT Pack by name" />
+        <div id="packLibrary"></div>
+        <p class="pack-empty" id="packEmpty">No look in the pack matches that filter.</p>
       </div>
     </section>
 
@@ -877,6 +913,148 @@ function markPreset(id){
   for(var i=0;i<btns.length;i++) btns[i].setAttribute("aria-pressed", btns[i].dataset.preset === id ? "true" : "false");
 }
 
+/* ================= Keith's LUT Pack (built-in library) =================
+   The pack's 76 HALD PNGs live next to the hosted app page as base64 text:
+     luts/<group>/<filename>.txt   (group: film | contrast | webcam)
+   Nothing is fetched until a look is tapped; each file is fetched once,
+   decoded with the same byte-level PNG decoder used for picked HALD files
+   (decodePngPixels → buildHaldLUT — never the browser's canvas decoder,
+   which misreads these 16-bit files on Safari/iOS), then cached in memory. */
+var PACK_GROUPS = [
+  { group:"film", label:"Film Presets", files:[
+    "film_default",
+    "agfa_advantix_100","agfa_advantix_200","agfa_advantix_400",
+    "agfa_agfachrome_ct_precisa_100","agfa_agfachrome_ct_precisa_200",
+    "agfa_agfachrome_rsx2_050","agfa_agfachrome_rsx2_100","agfa_agfachrome_rsx2_200",
+    "agfa_agfacolor_futura_100_plus","agfa_agfacolor_futura_200_plus","agfa_agfacolor_futura_400_plus",
+    "agfa_agfacolor_futura_ii_100_plus","agfa_agfacolor_futura_ii_200_plus","agfa_agfacolor_futura_ii_400_plus",
+    "agfa_agfacolor_hdc_100_plus","agfa_agfacolor_hdc_200_plus","agfa_agfacolor_hdc_400_plus",
+    "agfa_agfacolor_optima_ii_100","agfa_agfacolor_optima_ii_200",
+    "agfa_agfacolor_vista_050","agfa_agfacolor_vista_100","agfa_agfacolor_vista_200","agfa_agfacolor_vista_400","agfa_agfacolor_vista_800",
+    "eastman_double_x_neg_12_min","eastman_double_x_neg_4_min","eastman_double_x_neg_5_min","eastman_double_x_neg_6_min",
+    "fujifilm_f_125","fujifilm_f_250","fujifilm_f_400","fujifilm_fci","fujifilm_fp2900z",
+    "kodak_dscs_3151","kodak_dscs_3152","kodak_dscs_3153","kodak_dscs_3154","kodak_dscs_3155","kodak_dscs_3156",
+    "kodak_ektachrome_100","kodak_ektachrome_100_plus","kodak_ektachrome_320t","kodak_ektachrome_400x","kodak_ektachrome_64","kodak_ektachrome_64t","kodak_ektachrome_e100s",
+    "kodak_gold_100","kodak_gold_200",
+    "kodak_kaf_2001","kodak_kaf_3000",
+    "kodak_kai_0311","kodak_kai_0372","kodak_kai_1010",
+    "kodak_kodachrome_200","kodak_kodachrome_25","kodak_kodachrome_64",
+    "kodak_max_zoom_800",
+    "kodak_optura_981111","kodak_optura_981111_slrr","kodak_optura_981113","kodak_optura_981114",
+    "kodak_porta_400nc","kodak_porta_400vc","kodak_porta_800",
+    "kodak_portra_100t","kodak_portra_160nc","kodak_portra_160vc"
+  ]},
+  { group:"contrast", label:"Contrast Filters", files:[
+    "high_contrast","low_contrast","medium_high_contrast","very_high_contrast","very_low_contrast"
+  ]},
+  { group:"webcam", label:"Webcam Presets", files:[
+    "webcam_preset_1","webcam_preset_2","webcam_preset_3"
+  ]}
+];
+var PACK_ACRONYMS = { ct:1, dscs:1, fci:1, hdc:1, kaf:1, kai:1, slrr:1 };
+function packDisplayName(raw){
+  return raw.split("_").map(function(tok){
+    if(tok === "ii") return "II";
+    if(PACK_ACRONYMS[tok]) return tok.toUpperCase();
+    if(/\d/.test(tok)) return tok.replace(/[a-z]/g, function(ch){ return ch.toUpperCase(); });
+    return tok.charAt(0).toUpperCase() + tok.slice(1);
+  }).join(" ");
+}
+var packCache = {};   // "group/file" -> parsed LUT
+var packActiveKey = null;
+function markPack(key){
+  packActiveKey = key;
+  var btns = document.querySelectorAll(".pack-item");
+  for(var i=0;i<btns.length;i++) btns[i].setAttribute("aria-pressed", btns[i].dataset.packKey === key ? "true" : "false");
+}
+function base64ToArrayBuffer(b64){
+  var bin = atob(b64.replace(/\s+/g, ""));
+  var bytes = new Uint8Array(bin.length);
+  for(var i=0; i<bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+function loadPackLook(group, file, btn){
+  var key = group + "/" + file;
+  var label = packDisplayName(file);
+  var stat = btn.querySelector(".pstat");
+  function fail(){
+    btn.disabled = false;
+    btn.classList.remove("loading"); btn.classList.add("error");
+    stat.textContent = "Couldn't load this look — it lives on the keithcole813.github.io version.";
+  }
+  if(packCache[key]){
+    btn.classList.remove("error"); stat.textContent = "";
+    setLUT(packCache[key], null);
+    markPack(key);
+    showStatus("Pack look applied: " + label + " at " + state.strength + "% strength. Move the slider to blend it.", "ok");
+    return;
+  }
+  btn.disabled = true;
+  btn.classList.remove("error"); btn.classList.add("loading");
+  stat.textContent = "Loading…";
+  fetch("luts/" + group + "/" + file + ".txt").then(function(res){
+    if(!res.ok) throw new Error("fetch " + res.status);
+    return res.text();
+  }).then(function(text){
+    var trimmed = text.replace(/\s+/g, "");
+    if(!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) throw new Error("not base64");
+    return decodePngPixels(base64ToArrayBuffer(trimmed));
+  }).then(function(decoded){
+    if(!decoded) throw new Error("not a decodable PNG");
+    var lut = buildHaldLUT(decoded.width, decoded.height, decoded.data, label);
+    packCache[key] = lut;
+    btn.disabled = false;
+    btn.classList.remove("loading");
+    stat.textContent = "";
+    setLUT(lut, null);
+    markPack(key);
+    showStatus("Pack look applied: " + label + " — " + lut.format + " — at " + state.strength + "% strength.", "ok");
+  }).catch(function(){ fail(); });
+}
+(function buildPackLibrary(){
+  var wrap = $("packLibrary");
+  PACK_GROUPS.forEach(function(g){
+    var section = document.createElement("div");
+    section.className = "pack-group"; section.dataset.group = g.group;
+    var h = document.createElement("h3");
+    var countLabel = g.group === "film" ? (g.files.length - 1) + " looks + Film Default" : g.files.length + " looks";
+    h.innerHTML = escapeHtml(g.label) + ' <span class="count">' + countLabel + "</span>";
+    section.appendChild(h);
+    var grid = document.createElement("div");
+    grid.className = "pack-grid"; grid.setAttribute("role", "group"); grid.setAttribute("aria-label", g.label);
+    g.files.forEach(function(file){
+      var btn = document.createElement("button");
+      btn.type = "button"; btn.className = "pack-item"; btn.setAttribute("aria-pressed", "false");
+      btn.dataset.packKey = g.group + "/" + file;
+      btn.dataset.search = (file + " " + packDisplayName(file)).toLowerCase();
+      var nameSpan = document.createElement("span"); nameSpan.textContent = packDisplayName(file);
+      var statSpan = document.createElement("span"); statSpan.className = "pstat";
+      btn.appendChild(nameSpan); btn.appendChild(statSpan);
+      btn.addEventListener("click", function(){ loadPackLook(g.group, file, btn); });
+      grid.appendChild(btn);
+    });
+    section.appendChild(grid);
+    wrap.appendChild(section);
+  });
+  $("packFilter").addEventListener("input", function(){
+    var q = $("packFilter").value.trim().toLowerCase();
+    var anyVisible = false;
+    var sections = wrap.querySelectorAll(".pack-group");
+    for(var s=0; s<sections.length; s++){
+      var items = sections[s].querySelectorAll(".pack-item");
+      var groupVisible = false;
+      for(var i=0; i<items.length; i++){
+        var show = !q || items[i].dataset.search.indexOf(q) >= 0;
+        items[i].style.display = show ? "" : "none";
+        if(show) groupVisible = true;
+      }
+      sections[s].style.display = groupVisible ? "" : "none";
+      if(groupVisible) anyVisible = true;
+    }
+    $("packEmpty").classList.toggle("show", !!q && !anyVisible);
+  });
+})();
+
 /* ================= WebGL renderer (with CPU fallback) ================= */
 var gl = null, glProg = null, glImgTex = null, glLutTex = null, glLutSize = 0, glOK = false;
 var uLoc = {};
@@ -1134,6 +1312,7 @@ function clearPhoto(){
 function setLUT(lut, presetId){
   state.lut = lut;
   markPreset(presetId || null);
+  markPack(null); // pack tap re-marks its own item right after setLUT returns
   els.lutMeta.classList.add("show");
   els.lutName.textContent = lut.name;
   els.lutSub.textContent = lut.format + " · " + (lut.size*lut.size*lut.size).toLocaleString() + " entries";
@@ -1142,7 +1321,7 @@ function setLUT(lut, presetId){
   scheduleRender();
 }
 function clearLUT(){
-  state.lut = null; markPreset(null);
+  state.lut = null; markPreset(null); markPack(null);
   els.lutMeta.classList.remove("show");
   updateStrengthUI(); updateExportUI();
   scheduleRender();
