@@ -69,12 +69,34 @@
   /* ---------- Layout ---------- */
   .layout{
     max-width:1440px; margin:0 auto; padding:6px 20px 28px;
-    display:grid; grid-template-columns:360px minmax(0,1fr); gap:18px; align-items:start;
+    display:grid; gap:18px; align-items:start;
+    grid-template-columns:340px minmax(0,1fr) 330px;
+    grid-template-areas:
+      "media stage lut"
+      "export stage lut"
+      "export strength lut";
   }
-  @media (max-width:920px){ .layout{grid-template-columns:1fr} }
+  .panel-media{grid-area:media; align-self:start}
+  .panel-export{grid-area:export; align-self:start}
+  .panel-lut{grid-area:lut; align-self:start}
+  .panel-strength{grid-area:strength; align-self:start}
+  @media (max-width:1280px){
+    .layout{
+      grid-template-columns:320px minmax(0,1fr);
+      grid-template-areas:
+        "media stage"
+        "export strength"
+        "lut lut";
+    }
+  }
+  @media (max-width:920px){
+    .layout{
+      grid-template-columns:minmax(0,1fr);
+      grid-template-areas:"media" "stage" "strength" "lut" "export";
+    }
+  }
 
   .panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden}
-  .panel + .panel{margin-top:14px}
   .panel-head{
     display:flex; align-items:center; gap:10px; padding:13px 16px 11px; border-bottom:1px solid var(--line);
   }
@@ -156,8 +178,12 @@
   }
 
   /* Stage */
-  .stage-panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; position:sticky; top:14px}
-  @media (max-width:920px){ .stage-panel{position:static} }
+  .stage-panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; position:sticky; top:14px; grid-area:stage; align-self:start; z-index:6}
+  @media (max-width:920px){
+    .stage-panel{top:8px}
+    .stage canvas{max-height:36vh}
+    .stage{min-height:220px}
+  }
   .stage-toolbar{
     display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:11px 14px; border-bottom:1px solid var(--line);
   }
@@ -197,6 +223,13 @@
     padding:7px 10px; border-radius:8px; backdrop-filter:blur(6px); max-width:calc(100% - 24px);
   }
   .stage-badge.show{display:block}
+  .video-bar{display:none; align-items:center; gap:10px; padding:10px 14px; border-top:1px solid var(--line); flex-wrap:wrap}
+  .video-bar.show{display:flex}
+  .video-bar .vtime{font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--muted); white-space:nowrap}
+  .video-bar .btn[aria-pressed="true"]{background:var(--text); color:var(--bg); border-color:var(--text)}
+  input[type="range"].scrub{flex:1; min-width:110px; height:36px; margin:0}
+  input[type="range"].scrub::-webkit-slider-thumb{width:22px; height:22px; margin-top:-6px; border-width:2px}
+  input[type="range"].scrub::-moz-range-thumb{width:16px; height:16px}
   .stage-foot{
     display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 14px; border-top:1px solid var(--line);
   }
@@ -234,7 +267,7 @@
     <div class="brand-mark" aria-hidden="true"></div>
     <div>
       <h1>LUT <span>Lab</span></h1>
-      <p>Drop in a photo and a LUT. Dial the strength. Export.</p>
+      <p>Drop in a photo or video and a LUT. Dial the strength. Export.</p>
     </div>
   </div>
   <div class="header-badges" aria-label="Supported LUT formats">
@@ -249,21 +282,20 @@
 
 <div class="layout">
   <!-- ============ CONTROLS ============ -->
-  <div>
-    <!-- Photo -->
-    <section class="panel" aria-labelledby="h-photo">
-      <div class="panel-head"><span class="step-num">1</span><h2 id="h-photo">Photo</h2><span class="hint">JPG · PNG · WebP</span></div>
+    <!-- Photo / Video -->
+    <section class="panel panel-media" aria-labelledby="h-photo">
+      <div class="panel-head"><span class="step-num">1</span><h2 id="h-photo">Photo or video</h2><span class="hint">JPG · PNG · MP4 · WebM · MOV</span></div>
       <div class="panel-body">
-        <div class="drop" id="photoDrop" tabindex="0" role="button" aria-label="Load a photo">
-          <strong>Load a photo</strong>
-          <span>Click here or drag &amp; drop an image anywhere on the page.</span>
+        <div class="drop" id="photoDrop" tabindex="0" role="button" aria-label="Load a photo or video">
+          <strong>Load a photo or video</strong>
+          <span>Click here or drag &amp; drop a photo or video anywhere on the page. Videos preview live and export by recording.</span>
         </div>
-        <input type="file" id="photoInput" accept="image/*" />
+        <input type="file" id="photoInput" accept="image/*,video/*" />
         <div class="file-meta" id="photoMeta">
           <div class="fname" id="photoName">—</div>
           <div class="fsub" id="photoSub">—</div>
           <div class="file-actions">
-            <button class="btn small" id="photoChangeBtn" type="button">Change photo</button>
+            <button class="btn small" id="photoChangeBtn" type="button">Change file</button>
             <button class="btn small" id="photoRemoveBtn" type="button">Remove</button>
           </div>
         </div>
@@ -271,7 +303,7 @@
     </section>
 
     <!-- LUT -->
-    <section class="panel" aria-labelledby="h-lut">
+    <section class="panel panel-lut" aria-labelledby="h-lut">
       <div class="panel-head"><span class="step-num">2</span><h2 id="h-lut">LUT</h2><span class="hint">One picker, all formats</span></div>
       <div class="panel-body">
         <div class="drop" id="lutDrop" tabindex="0" role="button" aria-label="Load a LUT file">
@@ -296,7 +328,7 @@
     </section>
 
     <!-- Strength -->
-    <section class="panel" aria-labelledby="h-strength">
+    <section class="panel panel-strength" aria-labelledby="h-strength">
       <div class="panel-head"><span class="step-num">3</span><h2 id="h-strength">Strength</h2><span class="hint">Blends original ↔ LUT</span></div>
       <div class="panel-body">
         <div class="strength-top">
@@ -321,9 +353,10 @@
     </section>
 
     <!-- Export -->
-    <section class="panel" aria-labelledby="h-export">
+    <section class="panel panel-export" aria-labelledby="h-export">
       <div class="panel-head"><span class="step-num">4</span><h2 id="h-export">Export</h2><span class="hint">Full resolution</span></div>
       <div class="panel-body">
+        <div id="photoExportOpts">
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px">
           <label for="exportFormat" style="font-size:13px; font-weight:700; color:var(--muted)">Format</label>
           <select id="exportFormat">
@@ -337,11 +370,23 @@
             <option value="0.82">82</option>
           </select>
         </div>
+        </div>
+        <div id="videoExportOpts" style="display:none">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px">
+            <label for="exportRes" style="font-size:13px; font-weight:700; color:var(--muted)">Max size</label>
+            <select id="exportRes">
+              <option value="orig" selected>Original size</option>
+              <option value="1080">Up to 1080p</option>
+              <option value="720">Up to 720p</option>
+            </select>
+          </div>
+          <p style="margin:0 0 10px; font-size:12.5px; color:var(--muted); line-height:1.55">Exports as MP4 where the browser supports it, otherwise WebM — with the clip's audio included when it has sound. Recording plays the clip through in real time, so a 30-second clip takes 30 seconds.</p>
+        </div>
         <button class="btn primary block" id="downloadBtn" type="button" disabled>Download graded photo</button>
-        <p style="margin:10px 0 0; font-size:12.5px; color:var(--muted); line-height:1.55" id="exportHint">Load a photo and a LUT to enable export. Export renders at the photo's original size, at the strength shown above.</p>
+        <button class="btn block" id="cancelExportBtn" type="button" style="display:none; margin-top:8px">Cancel recording</button>
+        <p style="margin:10px 0 0; font-size:12.5px; color:var(--muted); line-height:1.55" id="exportHint">Load a photo or video and a LUT to enable export.</p>
       </div>
     </section>
-  </div>
 
   <!-- ============ STAGE ============ -->
   <section class="stage-panel" aria-label="Preview">
@@ -357,16 +402,23 @@
     <div class="stage" id="stage">
       <div class="stage-badge" id="stageBadge"></div>
       <div class="stage-empty" id="stageEmpty">
-        <div class="big">Your photo appears here.</div>
-        <p>Load a photo on the left, then load any <b>.cube</b>, <b>HALD PNG</b>, or <b>.3dl</b> LUT and move the strength slider. Everything runs in your browser — nothing is uploaded.</p>
+        <div class="big">Your photo or video appears here.</div>
+        <p>Load a photo or video on the left, then load any <b>.cube</b>, <b>HALD PNG</b>, or <b>.3dl</b> LUT and move the strength slider. Videos grade live while they play. Everything runs in your browser — nothing is uploaded.</p>
         <p style="margin-top:12px"><span class="kbd">Drag &amp; drop</span> works anywhere on the page: an image becomes the photo, a <span class="kbd">.cube</span> / <span class="kbd">.3dl</span> / HALD PNG becomes the LUT.</p>
       </div>
       <canvas id="previewCanvas" style="display:none"></canvas>
       <canvas id="fallbackCanvas" style="display:none"></canvas>
       <div class="split-line" id="splitLine"></div>
     </div>
+    <div class="video-bar" id="videoBar">
+      <button class="btn small" id="playBtn" type="button" aria-label="Play or pause the video">▶ Play</button>
+      <input type="range" id="scrub" class="scrub" min="0" max="1000" step="1" value="0" aria-label="Seek through the video" />
+      <span class="vtime" id="timeLabel">0:00 / 0:00</span>
+      <button class="btn small" id="muteBtn" type="button" aria-pressed="false">Sound on</button>
+      <button class="btn small" id="loopBtn" type="button" aria-pressed="false">Loop</button>
+    </div>
     <div class="stage-foot">
-      <span class="meta" id="stageMeta">No photo loaded</span>
+      <span class="meta" id="stageMeta">No photo or video loaded</span>
       <span class="meta" id="renderMeta"></span>
     </div>
   </section>
@@ -390,7 +442,7 @@
 </div>
 
 <footer>
-  LUT Lab — part of the Lab family alongside Beat Lab. Photos and LUTs are processed locally in your browser and never leave your device. Preview is capped for speed; downloads always render at full original resolution.
+  LUT Lab — part of the Lab family alongside Beat Lab. Photos, videos and LUTs are processed locally in your browser and never leave your device. Photo downloads render at full original resolution; video exports record in real time while the clip plays through.
 </footer>
 
 <script>
@@ -399,8 +451,11 @@
 
 /* ================= State ================= */
 var state = {
-  photo: null,          // { img: HTMLImageElement|ImageBitmap, width, height, name, type }
+  photo: null,          // { img: HTMLImageElement|HTMLVideoElement, width, height, name }
   photoURL: null,
+  mediaType: "photo",   // photo | video
+  videoEl: null,
+  videoURL: null,
   lut: null,            // { size, data:Uint8Array(RGBA), name, format, domainMin:[3], domainMax:[3] }
   activePreset: null,
   strength: 70,
@@ -420,7 +475,11 @@ var els = {
   stage: $("stage"), stageEmpty: $("stageEmpty"), stageBadge: $("stageBadge"), stageMeta: $("stageMeta"), renderMeta: $("renderMeta"),
   splitLine: $("splitLine"), downloadBtn: $("downloadBtn"), exportHint: $("exportHint"),
   glCanvas: $("previewCanvas"), fbCanvas: $("fallbackCanvas"),
-  holdBtn: $("holdOriginalBtn")
+  holdBtn: $("holdOriginalBtn"),
+  videoBar: $("videoBar"), playBtn: $("playBtn"), scrub: $("scrub"), timeLabel: $("timeLabel"),
+  muteBtn: $("muteBtn"), loopBtn: $("loopBtn"),
+  photoExportOpts: $("photoExportOpts"), videoExportOpts: $("videoExportOpts"),
+  exportRes: $("exportRes"), cancelExportBtn: $("cancelExportBtn")
 };
 
 function showStatus(msg, kind){
@@ -435,6 +494,12 @@ function fmtBytes(n){
   return (n/(1024*1024)).toFixed(1) + " MB";
 }
 function clamp01(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
+function fmtTime(s){
+  if(s == null || !isFinite(s)) return "0:00";
+  s = Math.max(0, Math.round(s));
+  var m = Math.floor(s/60), ss = s % 60;
+  return m + ":" + (ss < 10 ? "0" : "") + ss;
+}
 
 /* ================= LUT parsers =================
    Internal format: size N, data = Uint8Array N*N*N*4 (RGBA, A=255),
@@ -727,6 +792,8 @@ glOK = initGL();
 
 function uploadImageTexture(){
   if(!glOK || !state.photo) return;
+  var srcEl = state.photo.img;
+  if(typeof srcEl.readyState === "number" && srcEl.readyState < 2) return; // video frame not decoded yet
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, glImgTex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -779,6 +846,7 @@ function prepareFallbackSource(w, h){
   fbSrcData = cx.getImageData(0, 0, w, h);
 }
 function renderFallback(w, h){
+  if(state.mediaType === "video") fbSrcData = null; // always sample the current frame
   if(!fbSrcData || fbSrcData.width !== w || fbSrcData.height !== h) prepareFallbackSource(w, h);
   var src = fbSrcData.data;
   var out = new ImageData(new Uint8ClampedArray(src), w, h);
@@ -813,13 +881,15 @@ var PREVIEW_MAX = 1800;
 var rafPending = false;
 function previewSize(){
   var pw = state.photo.width, ph = state.photo.height;
-  var scale = Math.min(1, PREVIEW_MAX / Math.max(pw, ph));
+  var cap = state.mediaType === "video" ? 1280 : PREVIEW_MAX;
+  var scale = Math.min(1, cap / Math.max(pw, ph));
   return { w: Math.max(1, Math.round(pw*scale)), h: Math.max(1, Math.round(ph*scale)) };
 }
 function render(){
   if(!state.photo) return;
   var sz = previewSize();
   if(glOK){
+    if(state.mediaType === "video") uploadImageTexture();
     els.glCanvas.width = sz.w; els.glCanvas.height = sz.h;
     els.glCanvas.style.display = "block"; els.fbCanvas.style.display = "none";
     gl.viewport(0, 0, sz.w, sz.h);
@@ -861,6 +931,7 @@ function updateStageChrome(sz){
   if(state.photo){
     var parts = [];
     parts.push(state.photo.width + "×" + state.photo.height);
+    if(state.mediaType === "video" && state.videoEl && isFinite(state.videoEl.duration)) parts.push(fmtTime(state.videoEl.duration));
     if(sz && (sz.w !== state.photo.width)) parts.push("preview " + sz.w + "×" + sz.h);
     els.stageMeta.textContent = parts.join(" · ");
     var badge = [];
@@ -876,24 +947,38 @@ function updateStageChrome(sz){
 
 /* ================= Photo / LUT loading ================= */
 function setPhoto(img, w, h, name, byteSize){
-  state.photo = { img: img, width: w, height: h, name: name };
+  setMedia(img, w, h, name, byteSize, "photo");
+}
+function setMedia(src, w, h, name, byteSize, type){
+  if(state.videoEl && state.videoEl !== src){ try{ state.videoEl.pause(); }catch(e){} }
+  state.photo = { img: src, width: w, height: h, name: name };
+  state.mediaType = type;
   fbSrcData = null;
   els.stageEmpty.style.display = "none";
   els.photoMeta.classList.add("show");
   els.photoName.textContent = name;
-  els.photoSub.textContent = w + " × " + h + (byteSize ? " · " + fmtBytes(byteSize) : "");
+  els.photoSub.textContent = w + " × " + h + (byteSize ? " · " + fmtBytes(byteSize) : "") +
+    (type === "video" && isFinite(src.duration) ? " · " + fmtTime(src.duration) : "");
   els.holdBtn.disabled = false;
+  els.videoBar.classList.toggle("show", type === "video");
+  if(type === "video") updateVideoTimeUI();
   uploadImageTexture();
   updateStrengthUI(); updateExportUI();
   render();
 }
 function clearPhoto(){
-  state.photo = null; fbSrcData = null;
+  if(state.videoEl){
+    try{ state.videoEl.pause(); state.videoEl.removeAttribute("src"); state.videoEl.load(); }catch(e){}
+    state.videoEl = null;
+  }
+  if(state.videoURL){ URL.revokeObjectURL(state.videoURL); state.videoURL = null; }
+  state.photo = null; state.mediaType = "photo"; fbSrcData = null;
   els.photoMeta.classList.remove("show");
+  els.videoBar.classList.remove("show");
   els.stageEmpty.style.display = "";
   els.glCanvas.style.display = "none"; els.fbCanvas.style.display = "none";
   els.stageBadge.classList.remove("show"); els.splitLine.classList.remove("show");
-  els.stageMeta.textContent = "No photo loaded";
+  els.stageMeta.textContent = "No photo or video loaded";
   els.renderMeta.textContent = "";
   els.holdBtn.disabled = true;
   updateExportUI();
@@ -927,6 +1012,101 @@ function loadPhotoFile(file){
   img.onerror = function(){ showStatus("That file couldn't be read as an image. Try a JPG, PNG or WebP photo.", "error"); };
   img.src = url;
 }
+
+/* ================= Video loading & transport ================= */
+var scrubbing = false;
+var videoRaf = 0;
+function updateVideoTimeUI(){
+  var v = state.videoEl; if(!v) return;
+  var d = v.duration || 0;
+  var pct = (isFinite(d) && d > 0) ? (v.currentTime / d) : 0;
+  if(!scrubbing) els.scrub.value = Math.round(pct * 1000);
+  els.scrub.style.setProperty("--fill", (pct * 100) + "%");
+  els.timeLabel.textContent = fmtTime(v.currentTime) + " / " + fmtTime(d);
+  els.playBtn.textContent = (v.paused || v.ended) ? "▶ Play" : "❚❚ Pause";
+}
+function startVideoLoop(){
+  if(videoRaf) return;
+  var tick = function(){
+    videoRaf = 0;
+    if(state.mediaType !== "video" || !state.videoEl) return;
+    if(!state.videoEl.paused && !state.videoEl.ended){
+      render();
+      updateVideoTimeUI();
+      videoRaf = requestAnimationFrame(tick);
+    }
+  };
+  videoRaf = requestAnimationFrame(tick);
+}
+function wireVideoEvents(v){
+  function live(){ return state.videoEl === v; }
+  v.addEventListener("play", function(){ if(!live()) return; updateVideoTimeUI(); startVideoLoop(); });
+  v.addEventListener("pause", function(){ if(!live()) return; updateVideoTimeUI(); scheduleRender(); });
+  v.addEventListener("seeked", function(){ if(!live()) return; updateVideoTimeUI(); scheduleRender(); });
+  v.addEventListener("timeupdate", function(){ if(!live()) return; if(!scrubbing) updateVideoTimeUI(); });
+  v.addEventListener("ended", function(){ if(!live()) return; updateVideoTimeUI(); });
+  v.addEventListener("loadeddata", function(){ if(!live()) return; scheduleRender(); });
+}
+function loadVideoFile(file){
+  if(!file) return;
+  showStatus("Loading video: " + (file.name || "video") + " …", "");
+  if(state.videoURL) URL.revokeObjectURL(state.videoURL);
+  var url = URL.createObjectURL(file); state.videoURL = url;
+  var v = document.createElement("video");
+  v.playsInline = true;
+  v.preload = "auto";
+  v.src = url;
+  state.videoEl = v;
+  wireVideoEvents(v);
+  v.addEventListener("loadedmetadata", function(){
+    if(state.videoEl !== v) return;
+    if(!v.videoWidth || !v.videoHeight){
+      showStatus("That video has no picture track this browser can read. Try an MP4 (H.264) or WebM file.", "error");
+      return;
+    }
+    setMedia(v, v.videoWidth, v.videoHeight, file.name || "Video", file.size, "video");
+    showStatus("Video loaded: " + (file.name || "video") + " (" + v.videoWidth + "×" + v.videoHeight + ", " + fmtTime(v.duration) + "). Press Play to preview the grade live; export from step 4 records it in real time.", "ok");
+  });
+  v.addEventListener("error", function(){
+    if(state.videoEl !== v) return;
+    showStatus("That video couldn't be played by this browser. MP4 (H.264) and WebM work in most browsers.", "error");
+  });
+}
+function loadMediaFile(file){
+  if(!file) return;
+  var name = (file.name || "").toLowerCase();
+  var ext = name.split(".").pop();
+  if(file.type.indexOf("video/") === 0 || ext === "mp4" || ext === "m4v" || ext === "webm" || ext === "mov") loadVideoFile(file);
+  else loadPhotoFile(file);
+}
+els.playBtn.addEventListener("click", function(){
+  var v = state.videoEl; if(!v) return;
+  if(v.paused || v.ended){ var p = v.play(); if(p && p.catch) p.catch(function(){}); }
+  else v.pause();
+});
+els.scrub.addEventListener("input", function(){
+  var v = state.videoEl; if(!v) return;
+  scrubbing = true;
+  var d = v.duration || 0;
+  var pct = Number(els.scrub.value) / 1000;
+  els.scrub.style.setProperty("--fill", (pct * 100) + "%");
+  if(isFinite(d) && d > 0){
+    v.currentTime = pct * d;
+    els.timeLabel.textContent = fmtTime(v.currentTime) + " / " + fmtTime(d);
+  }
+});
+els.scrub.addEventListener("change", function(){ scrubbing = false; updateVideoTimeUI(); });
+els.muteBtn.addEventListener("click", function(){
+  var v = state.videoEl; if(!v) return;
+  v.muted = !v.muted;
+  els.muteBtn.textContent = v.muted ? "Muted" : "Sound on";
+  els.muteBtn.setAttribute("aria-pressed", v.muted ? "true" : "false");
+});
+els.loopBtn.addEventListener("click", function(){
+  var v = state.videoEl; if(!v) return;
+  v.loop = !v.loop;
+  els.loopBtn.setAttribute("aria-pressed", v.loop ? "true" : "false");
+});
 
 function loadImageElementFromFile(file){
   return new Promise(function(resolve, reject){
@@ -990,6 +1170,7 @@ function routeFile(file){
   if(!file) return;
   var name = (file.name || "").toLowerCase();
   var ext = name.split(".").pop();
+  if(file.type.indexOf("video/") === 0 || ext === "mp4" || ext === "m4v" || ext === "webm" || ext === "mov"){ loadVideoFile(file); return; }
   if(ext === "cube" || ext === "3dl"){ loadLUTFile(file); return; }
   if(file.type.indexOf("image/") === 0 || ext === "png" || ext === "jpg" || ext === "jpeg" || ext === "webp"){
     // A square PNG whose pixel count is a perfect cube is a HALD LUT, not a photo.
@@ -1019,7 +1200,7 @@ els.photoDrop.addEventListener("click", function(){ els.photoInput.click(); });
 els.photoDrop.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); els.photoInput.click(); } });
 els.lutDrop.addEventListener("click", function(){ els.lutInput.click(); });
 els.lutDrop.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); els.lutInput.click(); } });
-els.photoInput.addEventListener("change", function(){ if(els.photoInput.files[0]) loadPhotoFile(els.photoInput.files[0]); els.photoInput.value = ""; });
+els.photoInput.addEventListener("change", function(){ if(els.photoInput.files[0]) loadMediaFile(els.photoInput.files[0]); els.photoInput.value = ""; });
 els.lutInput.addEventListener("change", function(){ if(els.lutInput.files[0]) loadLUTFile(els.lutInput.files[0]); els.lutInput.value = ""; });
 $("photoChangeBtn").addEventListener("click", function(){ els.photoInput.click(); });
 $("lutChangeBtn").addEventListener("click", function(){ els.lutInput.click(); });
@@ -1042,7 +1223,7 @@ document.addEventListener("drop", function(e){
     e.stopPropagation();
     var f = e.dataTransfer.files && e.dataTransfer.files[0];
     if(!f) return;
-    if(zone === els.photoDrop) loadPhotoFile(f); else loadLUTFile(f);
+    if(zone === els.photoDrop) loadMediaFile(f); else loadLUTFile(f);
   });
 });
 document.addEventListener("paste", function(e){
@@ -1068,7 +1249,7 @@ function updateStrengthUI(){
   if(!state.lut){
     els.strengthState.innerHTML = "NO LUT LOADED<br>slider is ready";
   } else if(v === 0){
-    els.strengthState.innerHTML = "ORIGINAL PHOTO<br>" + escapeHtml(state.lut.name);
+    els.strengthState.innerHTML = "ORIGINAL<br>" + escapeHtml(state.lut.name);
   } else if(v === 100){
     els.strengthState.innerHTML = "FULL LUT<br>" + escapeHtml(state.lut.name);
   } else {
@@ -1120,10 +1301,16 @@ window.addEventListener("resize", function(){ scheduleRender(); });
 
 /* ================= Export (full resolution) ================= */
 function updateExportUI(){
+  var isVideo = state.mediaType === "video" && !!state.photo;
+  els.photoExportOpts.style.display = isVideo ? "none" : "";
+  els.videoExportOpts.style.display = isVideo ? "" : "none";
   var ready = !!state.photo && !!state.lut;
-  els.downloadBtn.disabled = !ready;
-  if(!state.photo) els.exportHint.textContent = "Load a photo and a LUT to enable export. Export renders at the photo's original size, at the strength shown above.";
-  else if(!state.lut) els.exportHint.textContent = "Photo is in. Load a LUT (or pick a built-in look) to enable export.";
+  els.downloadBtn.disabled = !ready || !!recording;
+  els.downloadBtn.textContent = isVideo ? "Record & download graded video" : "Download graded photo";
+  if(recording) return; // the hint is showing recording progress
+  if(!state.photo) els.exportHint.textContent = "Load a photo or video and a LUT to enable export. Photos render at full original size; videos record in real time at the strength shown above.";
+  else if(!state.lut) els.exportHint.textContent = (isVideo ? "Video is in." : "Photo is in.") + " Load a LUT (or pick a built-in look) to enable export.";
+  else if(isVideo) els.exportHint.textContent = "Ready: " + state.photo.width + "×" + state.photo.height + " video" + (state.videoEl && isFinite(state.videoEl.duration) ? ", " + fmtTime(state.videoEl.duration) : "") + " at " + state.strength + "% strength with “" + state.lut.name + "”. Recording plays the clip through in real time.";
   else els.exportHint.textContent = "Ready: " + state.photo.width + "×" + state.photo.height + " at " + state.strength + "% strength with “" + state.lut.name + "”.";
 }
 function baseName(n){
@@ -1132,6 +1319,7 @@ function baseName(n){
 }
 els.downloadBtn.addEventListener("click", function(){
   if(!state.photo || !state.lut) return;
+  if(state.mediaType === "video"){ exportVideo(); return; }
   var format = $("exportFormat").value;
   var quality = Number($("exportQuality").value) || 0.95;
   els.downloadBtn.disabled = true;
@@ -1251,6 +1439,229 @@ function renderWithFreshGL(g2, cv, W, H, mime, quality){
       im.onerror = function(){ URL.revokeObjectURL(url); resolve(null); };
       im.src = url;
     }, "image/png");
+  });
+}
+
+/* ================= Video export (real-time recording) ================= */
+var recording = null;
+var audioCtx = null, audioDest = null;
+function pickVideoMime(){
+  if(typeof MediaRecorder === "undefined") return "";
+  var cands = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  for(var i=0; i<cands.length; i++){
+    try{ if(MediaRecorder.isTypeSupported(cands[i])) return cands[i]; }catch(e){}
+  }
+  return "";
+}
+function ensureAudioGraph(){
+  var v = state.videoEl;
+  if(!v) return null;
+  if(v._lutAudioDest) return v._lutAudioDest.stream;
+  try{
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return null;
+    if(!audioCtx) audioCtx = new AC();
+    if(audioCtx.state === "suspended") audioCtx.resume();
+    var srcNode = audioCtx.createMediaElementSource(v);
+    audioDest = audioCtx.createMediaStreamDestination();
+    srcNode.connect(audioDest);
+    srcNode.connect(audioCtx.destination);
+    v._lutAudioDest = audioDest;
+    return audioDest.stream;
+  }catch(e){ return null; }
+}
+function createVideoGLRenderer(canvas){
+  var g = null;
+  try{ g = canvas.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false }); }catch(e){}
+  if(!g) return null;
+  var vs = "#version 300 es\nin vec2 aPos; out vec2 vUv; void main(){ vUv = aPos*0.5+0.5; gl_Position = vec4(aPos,0.0,1.0); }";
+  var fs = [
+    "#version 300 es","precision highp float; precision highp sampler3D;","in vec2 vUv; out vec4 oColor;",
+    "uniform sampler2D uImage; uniform sampler3D uLut; uniform float uStrength; uniform float uLutSize; uniform vec3 uDomMin; uniform vec3 uDomRange;",
+    "void main(){ vec4 src = texture(uImage, vUv); vec3 c = clamp((src.rgb - uDomMin) / uDomRange, 0.0, 1.0);",
+    " float s = uLutSize; vec3 coord = c * ((s - 1.0) / s) + (0.5 / s); vec3 lutCol = texture(uLut, coord).rgb;",
+    " oColor = vec4(mix(src.rgb, lutCol, uStrength), src.a); }"
+  ].join("\n");
+  function sh(t, src){ var s = g.createShader(t); g.shaderSource(s, src); g.compileShader(s); if(!g.getShaderParameter(s, g.COMPILE_STATUS)) return null; return s; }
+  var vsh = sh(g.VERTEX_SHADER, vs), fsh = sh(g.FRAGMENT_SHADER, fs);
+  if(!vsh || !fsh) return null;
+  var prog = g.createProgram();
+  g.attachShader(prog, vsh); g.attachShader(prog, fsh); g.linkProgram(prog);
+  if(!g.getProgramParameter(prog, g.LINK_STATUS)) return null;
+  g.useProgram(prog);
+  var buf = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, buf);
+  g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), g.STATIC_DRAW);
+  var loc = g.getAttribLocation(prog, "aPos"); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
+  var imgTex = g.createTexture();
+  g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, imgTex);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+  var lutTex = g.createTexture();
+  var lutKey = null;
+  g.uniform1i(g.getUniformLocation(prog, "uImage"), 0);
+  g.uniform1i(g.getUniformLocation(prog, "uLut"), 1);
+  var uStrength = g.getUniformLocation(prog, "uStrength"),
+      uLutSize = g.getUniformLocation(prog, "uLutSize"),
+      uDomMin = g.getUniformLocation(prog, "uDomMin"),
+      uDomRange = g.getUniformLocation(prog, "uDomRange");
+  return {
+    draw: function(srcEl, lut, strength){
+      if(typeof srcEl.readyState === "number" && srcEl.readyState < 2) return;
+      g.viewport(0, 0, canvas.width, canvas.height);
+      g.useProgram(prog);
+      g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, imgTex);
+      g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, srcEl);
+      if(lut){
+        g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_3D, lutTex);
+        if(lutKey !== lut){
+          var N = lut.size;
+          g.texParameteri(g.TEXTURE_3D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+          g.texParameteri(g.TEXTURE_3D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+          g.texParameteri(g.TEXTURE_3D, g.TEXTURE_WRAP_R, g.CLAMP_TO_EDGE);
+          g.texParameteri(g.TEXTURE_3D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+          g.texParameteri(g.TEXTURE_3D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+          g.texImage3D(g.TEXTURE_3D, 0, g.RGBA8, N, N, N, 0, g.RGBA, g.UNSIGNED_BYTE, lut.data);
+          lutKey = lut;
+        }
+        g.uniform1f(uLutSize, lut.size);
+        g.uniform3f(uDomMin, lut.domainMin[0], lut.domainMin[1], lut.domainMin[2]);
+        g.uniform3f(uDomRange,
+          (lut.domainMax[0]-lut.domainMin[0]) || 1,
+          (lut.domainMax[1]-lut.domainMin[1]) || 1,
+          (lut.domainMax[2]-lut.domainMin[2]) || 1);
+      }
+      g.uniform1f(uStrength, lut ? strength : 0);
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    }
+  };
+}
+function drawVideoFrameCPU(cctx, v, W, H){
+  cctx.drawImage(v, 0, 0, W, H);
+  if(!state.lut || state.strength <= 0) return;
+  var imgData;
+  try{ imgData = cctx.getImageData(0, 0, W, H); }catch(e){ return; }
+  var src = imgData.data, s = state.strength / 100;
+  for(var i=0; i<src.length; i+=4){
+    var c = sampleLUT(state.lut, src[i]/255, src[i+1]/255, src[i+2]/255);
+    src[i]   += (c[0]*255 - src[i])   * s;
+    src[i+1] += (c[1]*255 - src[i+1]) * s;
+    src[i+2] += (c[2]*255 - src[i+2]) * s;
+  }
+  cctx.putImageData(imgData, 0, 0);
+}
+function stopRecording(){
+  if(!recording) return;
+  var r = recording;
+  if(r.cleanup) r.cleanup();
+  if(state.videoEl) state.videoEl.pause();
+  try{ r.rec.stop(); }catch(e){
+    recording = null;
+    els.cancelExportBtn.style.display = "none";
+    updateExportUI();
+  }
+}
+els.cancelExportBtn.addEventListener("click", function(){
+  if(recording){ recording.cancelled = true; stopRecording(); }
+});
+function exportVideo(){
+  var v = state.videoEl;
+  if(!v || !state.lut || recording) return;
+  if(typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream){
+    showStatus("This browser can't record video exports. The graded preview still works — for recording, try Chrome or Edge on desktop, or a recent Safari.", "error");
+    return;
+  }
+  var mime = pickVideoMime();
+  if(!mime){
+    showStatus("This browser offers no video recording format LUT Lab can use. The graded preview still works — try Chrome or Edge on desktop for export.", "error");
+    return;
+  }
+  var W = state.photo.width, H = state.photo.height;
+  var lim = els.exportRes.value === "1080" ? 1920 : els.exportRes.value === "720" ? 1280 : 0;
+  if(lim && Math.max(W, H) > lim){
+    var sc = lim / Math.max(W, H);
+    W = Math.round(W * sc); H = Math.round(H * sc);
+  }
+  W = Math.max(2, W - (W % 2)); H = Math.max(2, H - (H % 2));
+  var canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  var glr = createVideoGLRenderer(canvas);
+  var cctx = glr ? null : canvas.getContext("2d", { willReadFrequently: true });
+  if(!glr && !cctx){
+    showStatus("Couldn't start a renderer for the video export.", "error");
+    return;
+  }
+  var stream = canvas.captureStream(glr ? 30 : 0);
+  var vTrack = stream.getVideoTracks()[0];
+  var aStream = ensureAudioGraph();
+  if(aStream){
+    var aTracks = aStream.getAudioTracks();
+    for(var ai=0; ai<aTracks.length; ai++) stream.addTrack(aTracks[ai]);
+  }
+  var rec;
+  try{
+    rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.min(16000000, Math.max(2500000, Math.round(W * H * 4))) });
+  }catch(e){
+    showStatus("Couldn't start recording: " + e.message, "error");
+    return;
+  }
+  var chunks = [];
+  rec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
+  var prevTime = v.currentTime, wasPaused = v.paused, prevLoop = v.loop;
+  v.loop = false;
+  v.pause();
+  recording = { rec: rec, cancelled: false, raf: 0, cleanup: null };
+  rec.onstop = function(){
+    var r = recording; recording = null;
+    if(r) cancelAnimationFrame(r.raf);
+    v.loop = prevLoop;
+    try{ v.currentTime = prevTime; }catch(e){}
+    if(wasPaused) v.pause();
+    els.cancelExportBtn.style.display = "none";
+    updateExportUI();
+    scheduleRender();
+    if(r && r.cancelled){
+      showStatus("Video recording cancelled — nothing was downloaded.", "");
+      return;
+    }
+    if(!chunks.length){
+      showStatus("The recording finished but produced no data. Try a shorter clip or a different browser.", "error");
+      return;
+    }
+    var blob = new Blob(chunks, { type: mime.split(";")[0] });
+    var ext = mime.indexOf("mp4") >= 0 ? "mp4" : "webm";
+    var a = document.createElement("a");
+    var url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = baseName(state.photo.name) + "_lutlab_" + state.strength + "pct." + ext;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    showStatus("Video downloaded: " + W + "×" + H + " " + ext.toUpperCase() + " at " + state.strength + "% strength (" + fmtBytes(blob.size) + ").", "ok");
+  };
+  var onEnded = function(){ stopRecording(); };
+  recording.cleanup = function(){ v.removeEventListener("ended", onEnded); };
+  v.addEventListener("ended", onEnded);
+  var drawFrame = function(){
+    if(!recording) return;
+    if(glr) glr.draw(v, state.lut, state.strength / 100);
+    else {
+      drawVideoFrameCPU(cctx, v, W, H);
+      if(vTrack && vTrack.requestFrame) vTrack.requestFrame();
+    }
+    var d = v.duration || 0;
+    els.exportHint.textContent = "Recording… " + fmtTime(v.currentTime) + (isFinite(d) && d > 0 ? " / " + fmtTime(d) : "") + " — the clip plays through in real time. Keep this tab open and visible.";
+    recording.raf = requestAnimationFrame(drawFrame);
+  };
+  els.downloadBtn.disabled = true;
+  els.downloadBtn.textContent = "● Recording…";
+  els.cancelExportBtn.style.display = "";
+  try{ v.currentTime = 0; }catch(e){}
+  rec.start(200);
+  drawFrame();
+  var p = v.play();
+  if(p && p.catch) p.catch(function(){
+    showStatus("The browser blocked video playback, so the recording couldn't run. Press Play on the video once, then try the export again.", "error");
+    if(recording){ recording.cancelled = true; stopRecording(); }
   });
 }
 
