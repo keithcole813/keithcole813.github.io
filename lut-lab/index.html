@@ -833,6 +833,10 @@ function uploadLutTexture(){
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  // UNPACK_FLIP_Y is left set to true by the photo upload, and with it set
+  // texImage3D fails (INVALID_OPERATION) — the LUT never reaches the GPU and
+  // every look renders the same. Reset it before the 3D upload.
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, N, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, state.lut.data);
   glLutSize = N;
 }
@@ -1432,6 +1436,7 @@ function renderWithFreshGL(g2, cv, W, H, mime, quality){
   g2.texParameteri(g2.TEXTURE_3D, g2.TEXTURE_WRAP_S, g2.CLAMP_TO_EDGE); g2.texParameteri(g2.TEXTURE_3D, g2.TEXTURE_WRAP_T, g2.CLAMP_TO_EDGE);
   g2.texParameteri(g2.TEXTURE_3D, g2.TEXTURE_WRAP_R, g2.CLAMP_TO_EDGE);
   g2.texParameteri(g2.TEXTURE_3D, g2.TEXTURE_MIN_FILTER, g2.LINEAR); g2.texParameteri(g2.TEXTURE_3D, g2.TEXTURE_MAG_FILTER, g2.LINEAR);
+  g2.pixelStorei(g2.UNPACK_FLIP_Y_WEBGL, false); // FLIP_Y set above for the photo breaks texImage3D — see uploadLutTexture
   g2.texImage3D(g2.TEXTURE_3D, 0, g2.RGBA8, N, N, N, 0, g2.RGBA, g2.UNSIGNED_BYTE, state.lut.data);
   g2.uniform1i(g2.getUniformLocation(prog, "uImage"), 0); g2.uniform1i(g2.getUniformLocation(prog, "uLut"), 1);
   g2.uniform1f(g2.getUniformLocation(prog, "uStrength"), state.strength/100);
@@ -1542,6 +1547,7 @@ function createVideoGLRenderer(canvas){
           g.texParameteri(g.TEXTURE_3D, g.TEXTURE_WRAP_R, g.CLAMP_TO_EDGE);
           g.texParameteri(g.TEXTURE_3D, g.TEXTURE_MIN_FILTER, g.LINEAR);
           g.texParameteri(g.TEXTURE_3D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+          g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); // FLIP_Y set above for the frame breaks texImage3D — see uploadLutTexture
           g.texImage3D(g.TEXTURE_3D, 0, g.RGBA8, N, N, N, 0, g.RGBA, g.UNSIGNED_BYTE, lut.data);
           lutKey = lut;
         }
