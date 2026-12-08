@@ -90,10 +90,15 @@
     }
   }
   @media (max-width:920px){
-    .layout{
-      grid-template-columns:minmax(0,1fr);
-      grid-template-areas:"media" "stage" "strength" "lut" "export";
-    }
+    /* Flex column (not grid) so the sticky preview can travel the full
+       page height, and the LUT picker sits directly under the preview. */
+    .layout{display:flex; flex-direction:column; align-items:stretch}
+    .layout>*{align-self:stretch; min-width:0}
+    .panel-media{order:1}
+    .stage-panel{order:2}
+    .panel-lut{order:3}
+    .panel-strength{order:4}
+    .panel-export{order:5}
   }
 
   .panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden}
@@ -179,11 +184,6 @@
 
   /* Stage */
   .stage-panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; position:sticky; top:14px; grid-area:stage; align-self:start; z-index:6}
-  @media (max-width:920px){
-    .stage-panel{top:8px}
-    .stage canvas{max-height:36vh}
-    .stage{min-height:220px}
-  }
   .stage-toolbar{
     display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:11px 14px; border-bottom:1px solid var(--line);
   }
@@ -197,7 +197,7 @@
   .stage{
     position:relative; background:
       repeating-conic-gradient(#26262e 0% 25%, #1e1e24 0% 50%) 0 0/22px 22px;
-    min-height:340px; display:grid; place-items:center; overflow:hidden; touch-action:none;
+    min-height:340px; display:grid; place-items:center; overflow:hidden; touch-action:pan-y;
   }
   @media (prefers-color-scheme: light){
     .stage{background:repeating-conic-gradient(#d9d6cf 0% 25%, #cbc8c0 0% 50%) 0 0/22px 22px}
@@ -237,6 +237,26 @@
   select{
     font-family:inherit; font-weight:700; font-size:13px; color:var(--text); background:var(--bg2);
     border:1px solid var(--line2); border-radius:9px; padding:9px 10px; min-height:44px;
+  }
+  /* ---------- Mobile preview strip ----------
+     These rules must come AFTER the base stage rules above: with equal
+     specificity the later rule wins, and an earlier copy of this cap was
+     silently overridden by the base 72vh canvas height, leaving the
+     preview filling the phone screen and the controls below it
+     unreachable. The canvas is height-capped and contained (never
+     cropped), the toolbar/foot are compact, and the whole sticky panel
+     stays near half the viewport so the LUT picker, strength slider and
+     export button scroll up underneath it and stay tappable. */
+  @media (max-width:920px){
+    .stage-panel{top:8px}
+    .stage{min-height:180px}
+    .stage canvas{max-height:36vh}
+    .stage-toolbar{padding:8px 10px; gap:6px}
+    .stage-toolbar .title{font-size:12px}
+    .seg button{padding:7px 9px; font-size:12px; min-height:38px}
+    .stage-toolbar .btn.small{min-height:38px; padding:7px 10px; font-size:12px}
+    .stage-foot{padding:8px 10px}
+    .video-bar{padding:8px 10px}
   }
   .status{
     display:none; margin:0 20px; max-width:1400px; margin-inline:auto; padding:0 20px;
@@ -1297,6 +1317,7 @@ els.stage.addEventListener("pointerdown", function(e){
 });
 window.addEventListener("pointermove", function(e){ if(splitting){ stagePosToSplit(e); scheduleRender(); } });
 window.addEventListener("pointerup", function(){ splitting = false; });
+window.addEventListener("pointercancel", function(){ splitting = false; holdEnd(); });
 window.addEventListener("resize", function(){ scheduleRender(); });
 
 /* ================= Export (full resolution) ================= */
