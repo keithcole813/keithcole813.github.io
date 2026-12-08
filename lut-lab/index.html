@@ -331,7 +331,11 @@
           <span>Auto-detected by file type — no settings to pick first.</span>
           <span class="formats">.cube &nbsp;·&nbsp; HALD .png &nbsp;·&nbsp; .3dl</span>
         </div>
-        <input type="file" id="lutInput" accept=".cube,.3dl,.png,.PNG,.txt,text/plain,image/png" />
+        <!-- No accept filter on purpose: .cube has no MIME type / UTI that
+             iOS recognises, so an accept list greys .cube files out in the
+             Files picker. Any file may be picked; loadLUTFile validates by
+             extension and content after selection. -->
+        <input type="file" id="lutInput" />
         <div class="file-meta" id="lutMeta">
           <div class="fname" id="lutName">—</div>
           <div class="fsub" id="lutSub">—</div>
@@ -666,30 +670,150 @@ function parse3DL(text, name){
 }
 
 /* ---- HALD PNG ---- */
-function parseHaldFromImage(img, name){
-  var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+/* Classic HALD layout (the one FFmpeg's haldclut uses, and the layout this
+   user's pack — and the .cube files converted from it — were built with):
+   the pixel at (x, y) holds the LUT entry for the input colour
+     R = x mod N
+     G = (y mod L) * L + (x div N)
+     B = (y div N) * L + ((y mod N) div L)
+   where N is the LUT size and L = sqrt(N) is the HALD level. The entry
+   index is built from the pixel coordinates, exactly as above. */
+function buildHaldLUT(w, h, px, name){
   var total = w*h;
   var size = Math.round(Math.cbrt(total));
   if(size < 2 || size*size*size !== total){
     throw new Error("This PNG isn't a valid HALD image: " + w + "×" + h + " = " + total.toLocaleString() + " pixels, which isn't a perfect cube. HALD images are usually square — 512×512, 256×256-style stacks, 125×125, 216×216…");
   }
+  var level = Math.round(Math.sqrt(size));
+  var lut = makeLUT(size, name, "HALD PNG · " + w + "×" + h + " · level " + level + " · size " + size);
+  if(w === size*level && h === size*level){
+    // Standard square HALD: index from pixel coordinates (see above).
+    for(var y=0; y<h; y++){
+      var gBase = (y % level) * level;
+      var bBase = Math.floor(y / size) * level + Math.floor((y % size) / level);
+      for(var x=0; x<w; x++){
+        var o = (y*w + x) * 4;
+        lutSet(lut, x % size, gBase + Math.floor(x / size), bBase, px[o]/255, px[o+1]/255, px[o+2]/255);
+      }
+    }
+  } else {
+    // Non-standard dimensions whose pixel count is still a perfect cube:
+    // keep the flat row-major read (R fastest, then G, then B).
+    for(var pIdx=0; pIdx<total; pIdx++){
+      var o2 = pIdx * 4;
+      lutSet(lut, pIdx % size, Math.floor(pIdx / size) % size, Math.floor(pIdx / (size*size)), px[o2]/255, px[o2+1]/255, px[o2+2]/255);
+    }
+  }
+  return lut;
+}
+function parseHaldFromImage(img, name){
+  var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
   var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
   var ctx = cv.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(img, 0, 0);
   var px;
   try { px = ctx.getImageData(0, 0, w, h).data; }
   catch(e){ throw new Error("Couldn't read the pixels of this HALD PNG."); }
-  var level = Math.round(Math.sqrt(size));
-  var lut = makeLUT(size, name, "HALD PNG · " + w + "×" + h + " · level " + level + " · size " + size);
-  // HALD layout: pixels in row-major order, R fastest, then G, then B.
-  for(var pIdx=0; pIdx<total; pIdx++){
-    var r = pIdx % size;
-    var g = Math.floor(pIdx / size) % size;
-    var b = Math.floor(pIdx / (size*size));
-    var o = pIdx * 4;
-    lutSet(lut, r, g, b, px[o]/255, px[o+1]/255, px[o+2]/255);
-  }
-  return lut;
+  return buildHaldLUT(w, h, px, name);
+}
+/* The pack's HALD PNGs are 16-bit files, and some browsers (WebKit — so
+   Safari and every iOS browser) hand back the wrong byte of each 16-bit
+   channel when a 16-bit PNG is drawn to a canvas: the LUT turns into
+   psychedelic noise while desktop browsers grade the same file fine.
+   So HALD PNGs are decoded here, straight from the file bytes, taking the
+   high byte of each 16-bit sample. The browser's image decoder remains
+   only as a fallback for PNG variants this decoder doesn't handle
+   (palette, interlaced, or no DecompressionStream). */
+function decodePngPixels(buf){
+  // Resolves to { width, height, data: Uint8ClampedArray (RGBA) } or null.
+  try{
+    var bytes = new Uint8Array(buf);
+    if(bytes.length < 8 || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4E || bytes[3] !== 0x47) return Promise.resolve(null);
+    var view = new DataView(buf);
+    var pos = 8, width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
+    var idat = [];
+    while(pos + 8 <= bytes.length){
+      var len = view.getUint32(pos);
+      if(pos + 12 + len > bytes.length) break;
+      var type = String.fromCharCode(bytes[pos+4], bytes[pos+5], bytes[pos+6], bytes[pos+7]);
+      if(type === "IHDR"){
+        width = view.getUint32(pos+8); height = view.getUint32(pos+12);
+        bitDepth = bytes[pos+16]; colorType = bytes[pos+17]; interlace = bytes[pos+20];
+      } else if(type === "IDAT"){
+        idat.push(bytes.subarray(pos+8, pos+8+len));
+      } else if(type === "IEND"){ break; }
+      pos += 12 + len;
+    }
+    if(!width || !height || interlace !== 0 || !idat.length) return Promise.resolve(null);
+    var channels = colorType === 2 ? 3 : colorType === 6 ? 4 : 0;
+    if(!channels || (bitDepth !== 8 && bitDepth !== 16)) return Promise.resolve(null);
+    if(typeof DecompressionStream === "undefined") return Promise.resolve(null);
+    var totalLen = 0, ci;
+    for(ci=0; ci<idat.length; ci++) totalLen += idat[ci].length;
+    var zipped = new Uint8Array(totalLen), off = 0;
+    for(ci=0; ci<idat.length; ci++){ zipped.set(idat[ci], off); off += idat[ci].length; }
+    var stream = new Blob([zipped]).stream().pipeThrough(new DecompressionStream("deflate"));
+    return new Response(stream).arrayBuffer().then(function(rawBuf){
+      var raw = new Uint8Array(rawBuf);
+      var bpp = channels * (bitDepth / 8); // bytes per pixel — also the filter offset unit
+      var rowBytes = width * bpp;
+      if(raw.length < (rowBytes + 1) * height) return null;
+      var px = new Uint8ClampedArray(width * height * 4);
+      var prev = new Uint8Array(rowBytes);
+      var p = 0;
+      for(var y=0; y<height; y++){
+        var ft = raw[p]; p++;
+        var row = raw.subarray(p, p + rowBytes); p += rowBytes;
+        var recon = new Uint8Array(rowBytes);
+        for(var i=0; i<rowBytes; i++){
+          var a = i >= bpp ? recon[i-bpp] : 0;
+          var b = prev[i];
+          var c = i >= bpp ? prev[i-bpp] : 0;
+          var v = row[i];
+          if(ft === 1) v = (v + a) & 255;
+          else if(ft === 2) v = (v + b) & 255;
+          else if(ft === 3) v = (v + ((a + b) >> 1)) & 255;
+          else if(ft === 4){
+            var pp = a + b - c;
+            var pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c);
+            v = (v + ((pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c))) & 255;
+          }
+          recon[i] = v;
+        }
+        prev = recon;
+        var outRow = y * width * 4, xx, sOff, dOff;
+        if(bitDepth === 16){
+          // High byte of each 16-bit sample is the 8-bit value.
+          for(xx=0; xx<width; xx++){
+            sOff = xx * bpp; dOff = outRow + xx * 4;
+            px[dOff] = recon[sOff]; px[dOff+1] = recon[sOff+2]; px[dOff+2] = recon[sOff+4];
+            px[dOff+3] = channels === 4 ? recon[sOff+6] : 255;
+          }
+        } else {
+          for(xx=0; xx<width; xx++){
+            sOff = xx * bpp; dOff = outRow + xx * 4;
+            px[dOff] = recon[sOff]; px[dOff+1] = recon[sOff+1]; px[dOff+2] = recon[sOff+2];
+            px[dOff+3] = channels === 4 ? recon[sOff+3] : 255;
+          }
+        }
+      }
+      return { width: width, height: height, data: px };
+    }).catch(function(){ return null; });
+  }catch(e){ return Promise.resolve(null); }
+}
+function parseHaldFromFile(file, name){
+  return file.arrayBuffer().then(function(buf){
+    return decodePngPixels(buf);
+  }).then(function(decoded){
+    if(decoded) return buildHaldLUT(decoded.width, decoded.height, decoded.data, name);
+    return loadImageElementFromFile(file).then(function(res){
+      var lut = null, err = null;
+      try { lut = parseHaldFromImage(res.img, name); } catch(e){ err = e; }
+      URL.revokeObjectURL(res.url);
+      if(err) throw err;
+      return lut;
+    });
+  });
 }
 
 /* ---- Built-in preset LUTs (generated, size 32) ---- */
@@ -1166,6 +1290,15 @@ function loadLUTFile(file){
     return;
   }
   if(isImage){
+    if(ext === "png" || file.type === "image/png"){
+      // PNGs are decoded from the file bytes, not through an <img> — see
+      // decodePngPixels (16-bit HALD files decode wrongly in some browsers).
+      parseHaldFromFile(file, name).then(function(lut){
+        setLUT(lut, null);
+        showStatus("HALD LUT loaded: " + name + " — " + lut.format + ". Adjust strength to taste, then export.", "ok");
+      }).catch(function(err){ showStatus("Couldn't load that LUT. " + err.message, "error"); });
+      return;
+    }
     loadImageElementFromFile(file).then(function(res){
       try{
         var lut = parseHaldFromImage(res.img, name);
@@ -1176,8 +1309,17 @@ function loadLUTFile(file){
     }).catch(function(err){ showStatus(err.message, "error"); });
     return;
   }
-  // No useful extension: sniff as text first, then as image
-  file.text().then(function(text){
+  // No useful extension: sniff the content — PNG signature first, then text
+  file.slice(0, 8).arrayBuffer().then(function(head){
+    var hb = new Uint8Array(head);
+    if(hb.length >= 4 && hb[0] === 0x89 && hb[1] === 0x50 && hb[2] === 0x4E && hb[3] === 0x47){
+      parseHaldFromFile(file, name).then(function(lut){
+        setLUT(lut, null);
+        showStatus("HALD LUT loaded: " + name + " — " + lut.format + ". Adjust strength to taste, then export.", "ok");
+      }).catch(function(err){ showStatus("Couldn't load that LUT. " + err.message, "error"); });
+      return;
+    }
+    return file.text().then(function(text){
     if(/LUT_3D_SIZE/i.test(text) || /^[\s#\d\.\-]/m.test(text.slice(0, 200))){
       try{ var lut = parseCube(text, name); setLUT(lut, null); showStatus("LUT loaded: " + name + " — " + lut.format + ".", "ok"); return; }
       catch(e1){
@@ -1186,6 +1328,7 @@ function loadLUTFile(file){
       }
     }
     showStatus("That file type isn't recognised. LUT Lab reads .cube, HALD .png and .3dl files.", "error");
+    }).catch(function(){ showStatus("Couldn't read that file.", "error"); });
   }).catch(function(){ showStatus("Couldn't read that file.", "error"); });
 }
 
