@@ -231,7 +231,8 @@ $("go").onclick = async ()=>{
     }
     // final zoom + optional downscale
     let filters = [];
-    if (p.zoom > 0) filters.push(`crop=iw/(1+${(p.zoom/100).toFixed(3)}):ih/(1+${(p.zoom/100).toFixed(3)})`, "scale=iw*(1+ZZZ):ih*(1+ZZZ)".replace(/ZZZ/g,(p.zoom/100).toFixed(3)));
+    if (p.zoom > 0){ const z=(p.zoom/100).toFixed(3);
+      filters.push(`scale=2*trunc(iw*(1+${z})/2):2*trunc(ih*(1+${z})/2)`, `crop=2*trunc(iw/(1+${z})/2):2*trunc(ih/(1+${z})/2)`); }
     if (p.scale !== "none") filters.push(`scale=-2:${p.scale}`);
     let finalName = cur;
     if (filters.length){
