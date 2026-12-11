@@ -44,7 +44,7 @@
   <a class="back" href="../">← All apps</a>
   <h1>🎬 Video Stabilizer</h1>
   <div class="sub">Smooth out shaky video right in the browser — nothing uploads anywhere, the work happens on this device.</div>
-  <div class="edition">Web Edition v1.0 — a lighter engine than the desktop app. Best for short clips (under ~2 minutes). Big files belong to the desktop version.</div>
+  <div class="edition">Web Edition v1.1 — a lighter engine than the desktop app. Best for short clips (under ~2 minutes). Big files belong to the desktop version.</div>
 
   <div class="card">
     <div id="drop"><div style="font-size:16px">Tap or drop a video here</div>
@@ -83,7 +83,7 @@
     <div id="result" style="margin-top:12px"></div>
     <div id="log" style="margin-top:10px"></div>
   </div>
-  <div class="ver">Video Stabilizer · Web Edition v1.0 · engine: FFmpeg (WebAssembly) deshake</div>
+  <div class="ver">Video Stabilizer · Web Edition v1.1 · engine: FFmpeg (WebAssembly) deshake</div>
 </div>
 
 <script type="importmap">
@@ -167,7 +167,7 @@ function custom(){ $("preset").value="custom"; $("presetdesc").textContent="Cust
 function collect(){ const o={}; for (const k in inputs) o[k]=inputs[k].get(); return o; }
 
 // ---- file handling
-let file = null, inputURL = null;
+let file = null, inputURL = null, inputDuration = 0;
 const drop=$("drop"), fileInput=$("file");
 drop.onclick=()=>fileInput.click();
 drop.ondragover=e=>{e.preventDefault();drop.classList.add("over");};
@@ -177,14 +177,19 @@ fileInput.onchange=()=>{ if(fileInput.files.length) setFile(fileInput.files[0]);
 function setFile(f){
   file=f;
   $("fileinfo").textContent = `Selected: ${f.name} (${(f.size/1048576).toFixed(1)} MB)` +
-    (f.size > 200*1048576 ? " — that's big for the web edition; the desktop app will handle it better." : "");
+    (f.size > 200*1048576 ? " — that's big for the web edition: expect a long wait, and the browser may hit its memory limit before it finishes. The desktop app takes files this size without blinking." : "");
   if (inputURL) URL.revokeObjectURL(inputURL);
   inputURL = URL.createObjectURL(f);
+  inputDuration = 0;
   $("preview").innerHTML = `<video src="${inputURL}" controls playsinline muted></video>`;
+  $("preview").querySelector("video").addEventListener("loadedmetadata", e=>{ inputDuration = e.target.duration || 0; });
 }
 
 // ---- ffmpeg
 let ffmpeg = null, loaded = false, cancelled = false;
+let jobState = { start: 0, step: 0, steps: 1 };
+function fmtTime(s){ s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), ss = s%60;
+  return h > 0 ? `${h}:${String(m).padStart(2,"0")}:${String(ss).padStart(2,"0")}` : `${m}:${String(ss).padStart(2,"0")}`; }
 function log(msg){ $("log").textContent += msg + "\n"; $("log").scrollTop = 1e6; }
 async function ensureLoaded(){
   if (loaded) return;
@@ -192,8 +197,17 @@ async function ensureLoaded(){
   ffmpeg = new FFmpeg();
   ffmpeg.on("log", ({message})=>{ if (/error|invalid|failed/i.test(message)) log(message); });
   ffmpeg.on("progress", ({progress})=>{
-    const pct = Math.max(0, Math.min(100, Math.round(progress*100)));
-    $("bar").style.width = pct + "%"; $("pct").textContent = pct + "%";
+    if (!jobState.start) return;
+    const frac = Math.max(0, Math.min(1, progress));
+    const overall = Math.min(1, (jobState.step + frac) / jobState.steps);
+    const elapsed = (Date.now() - jobState.start) / 1000;
+    let etaTxt = "";
+    if (overall > 0.03 && overall < 1){
+      const left = elapsed * (1 - overall) / overall;
+      etaTxt = " · about " + fmtTime(left) + " left";
+    }
+    $("bar").style.width = (overall*100).toFixed(1) + "%";
+    $("pct").textContent = Math.round(overall*100) + "% · " + fmtTime(elapsed) + " in" + etaTxt;
   });
   await ffmpeg.load({
     coreURL: await toBlobURL(`${CORE}/ffmpeg-core.js`, "text/javascript"),
@@ -214,12 +228,15 @@ $("go").onclick = async ()=>{
   try{
     await ensureLoaded();
     const p = collect();
+    jobState = { start: Date.now(), step: 0,
+                 steps: p.passes + ((p.zoom > 0 || p.scale !== "none") ? 1 : 0) };
     const ext = (file.name.split(".").pop() || "mp4").toLowerCase();
     const inName = "input." + (["mp4","mov","mkv","webm","m4v"].includes(ext) ? ext : "mp4");
     await ffmpeg.writeFile(inName, await fetchFile(file));
     let cur = inName;
     for (let pass=1; pass<=p.passes; pass++){
       if (cancelled) return;
+      jobState.step = pass - 1;
       $("passlbl").textContent = `Smoothing pass ${pass} of ${p.passes}`;
       const out = `pass${pass}.mp4`;
       const vf = `deshake=rx=${p.rx}:ry=${p.ry}:blocksize=${p.blocksize}:contrast=${p.contrast}:search=${p.search}:edge=${p.edge}`;
@@ -236,6 +253,7 @@ $("go").onclick = async ()=>{
     if (p.scale !== "none") filters.push(`scale=-2:${p.scale}`);
     let finalName = cur;
     if (filters.length){
+      jobState.step = p.passes;
       $("passlbl").textContent = "Applying zoom / resize";
       finalName = "final.mp4";
       const rc = await ffmpeg.exec(["-i", cur, "-vf", filters.join(","), "-c:v", "libx264", "-crf", String(p.crf),
@@ -255,6 +273,7 @@ $("go").onclick = async ()=>{
   }catch(e){
     if (!cancelled) $("status").innerHTML = `<span class="err">Failed: ${e.message || e}</span>`;
   }finally{
+    jobState.start = 0;
     $("go").disabled=false; $("cancel").style.display="none"; $("progwrap").style.display="none";
   }
 };
