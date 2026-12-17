@@ -451,7 +451,7 @@
               <option value="720">Up to 720p</option>
             </select>
           </div>
-          <p style="margin:0 0 10px; font-size:12.5px; color:var(--muted); line-height:1.55">Exports as MP4 where the browser supports it, otherwise WebM — with the clip's audio included when it has sound. Recording plays the clip through in real time, so a 30-second clip takes 30 seconds.</p>
+          <p style="margin:0 0 10px; font-size:12.5px; color:var(--muted); line-height:1.55">Exports as MP4 where the browser supports it, otherwise WebM — with the clip's own sound recorded into the file. You won't hear the clip while it records on most browsers; the audio goes to the file, not the speakers. Recording plays the clip through in real time, so a 30-second clip takes 30 seconds.</p>
         </div>
         <button class="btn primary block" id="downloadBtn" type="button" disabled>Download graded photo</button>
         <button class="btn block" id="cancelExportBtn" type="button" style="display:none; margin-top:8px">Cancel recording</button>
@@ -1476,7 +1476,13 @@ function loadVideoFile(file){
   // graded canvas is the visible preview.
   v.className = "media-src";
   els.stage.appendChild(v);
-  if(prevEl && prevEl !== v && prevEl.parentNode) prevEl.parentNode.removeChild(prevEl);
+  if(prevEl && prevEl !== v){
+    // The old element's Web Audio nodes belong to it alone — drop them
+    // so the new element wires its own graph on first use.
+    try{ if(prevEl._lutSrc) prevEl._lutSrc.disconnect(); }catch(e){}
+    try{ if(prevEl._lutSpeakerGain) prevEl._lutSpeakerGain.disconnect(); }catch(e){}
+    if(prevEl.parentNode) prevEl.parentNode.removeChild(prevEl);
+  }
   state.videoEl = v;
   wireVideoEvents(v);
   v.addEventListener("loadedmetadata", function(){
@@ -1502,6 +1508,11 @@ function loadMediaFile(file){
 }
 els.playBtn.addEventListener("click", function(){
   var v = state.videoEl; if(!v) return;
+  // A Play tap is a user gesture — the one moment iOS lets an
+  // AudioContext start. Prime the export audio graph here so it is
+  // already running long before an export is attempted.
+  primeAudioGraph();
+  if(audioCtx && audioCtx.state !== "running"){ try{ audioCtx.resume(); }catch(e){} }
   if(v.paused || v.ended){ var p = v.play(); if(p && p.catch) p.catch(function(){}); }
   else v.pause();
 });
@@ -1519,6 +1530,18 @@ els.scrub.addEventListener("input", function(){
 els.scrub.addEventListener("change", function(){ scrubbing = false; updateVideoTimeUI(); });
 els.muteBtn.addEventListener("click", function(){
   var v = state.videoEl; if(!v) return;
+  if(v._lutSrc && v._lutSpeakerGain){
+    // The element is routed through Web Audio: element.muted would
+    // silence the recording tap as well (WebKit), so the speaker
+    // branch's gain is the mute switch and the element stays unmuted.
+    var nowMuted = v._lutSpeakerGain.gain.value > 0;
+    v._lutUserMuted = nowMuted;
+    try{ v._lutSpeakerGain.gain.value = nowMuted ? 0 : 1; }catch(e){}
+    if(audioCtx && audioCtx.state !== "running"){ try{ audioCtx.resume(); }catch(e){} }
+    els.muteBtn.textContent = nowMuted ? "Muted" : "Sound on";
+    els.muteBtn.setAttribute("aria-pressed", nowMuted ? "true" : "false");
+    return;
+  }
   v.muted = !v.muted;
   els.muteBtn.textContent = v.muted ? "Muted" : "Sound on";
   els.muteBtn.setAttribute("aria-pressed", v.muted ? "true" : "false");
@@ -1886,45 +1909,139 @@ function renderWithFreshGL(g2, cv, W, H, mime, quality){
 
 /* ================= Video export (real-time recording) ================= */
 var recording = null;
-var audioCtx = null, audioDest = null;
+var audioCtx = null;
 function pickVideoMime(){
   if(typeof MediaRecorder === "undefined") return "";
+  // Every candidate is an audio+video container/codec set — a video-only
+  // type is never accepted silently, because the export must carry the
+  // clip's sound. (Bare "video/mp4" / "video/webm" mux whatever tracks
+  // the stream actually has, including the audio track added below.)
   var cands = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
   for(var i=0; i<cands.length; i++){
     try{ if(MediaRecorder.isTypeSupported(cands[i])) return cands[i]; }catch(e){}
   }
   return "";
 }
+/* ---- Export audio: why the old build shipped silent videos ----
+   Two stacked causes, both iOS-flavoured:
+   1. The stall fix set v.muted = true for the whole export. Chrome's
+      audio tap sits before the mute, but WebKit's does not: a muted
+      element feeds SILENCE to captureStream() tracks and to a Web
+      Audio MediaElementSource alike. The file got an audio track (or
+      none) full of nothing.
+   2. ensureAudioGraph() was synchronous and bailed to null whenever
+      the AudioContext wasn't already "running" at that instant. A
+      context created/resumed inside the export click starts out
+      suspended on iOS and only flips to running asynchronously — so
+      the first export on a phone routinely recorded with NO audio
+      track at all.
+   The fix: the element is NEVER muted during export. It is routed
+   through Web Audio once (createMediaElementSource reroutes the
+   element's own output into the graph) and split into two branches:
+       source ──► record gain (1) ──► MediaStreamDestination ──► recorder
+       source ──► speaker gain (0 while recording) ──► ctx.destination
+   The recording hears the clip at full level while the phone stays
+   silent. The context resume is awaited (with a timeout) instead of
+   being sampled once, and if the graph truly can't run, the fallback
+   is the element's own captureStream() audio tracks — with the
+   element still unmuted, so that path stays audible during export
+   (the hint says so) rather than silent in the file. */
+function wireAudioGraph(v){
+  // Creates (once per element — createMediaElementSource throws on a
+  // second call for the same element) and returns the graph nodes, or
+  // null when Web Audio is unavailable.
+  if(v._lutSrc) return { src: v._lutSrc, speakerGain: v._lutSpeakerGain, dest: v._lutAudioDest };
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return null;
+  try{
+    if(!audioCtx) audioCtx = new AC();
+    var srcNode = audioCtx.createMediaElementSource(v);
+    var speakerGain = audioCtx.createGain();
+    var dest = audioCtx.createMediaStreamDestination();
+    var userMuted = !!v.muted;
+    speakerGain.gain.value = userMuted ? 0 : 1;
+    srcNode.connect(dest);
+    srcNode.connect(speakerGain);
+    speakerGain.connect(audioCtx.destination);
+    v._lutSrc = srcNode;
+    v._lutSpeakerGain = speakerGain;
+    v._lutAudioDest = dest;
+    v._lutUserMuted = userMuted;
+    // The graph is now the element's only route to the speakers, and
+    // element.muted/volume sit BEFORE the tap in WebKit — leaving the
+    // element muted would silence the recording too. The element
+    // stays unmuted at full volume from here on; the speaker gain
+    // above is what "Muted" means now (see the mute button handler).
+    v.muted = false;
+    v.removeAttribute("muted");
+    try{ v.volume = 1; }catch(e){}
+    return { src: srcNode, speakerGain: speakerGain, dest: dest };
+  }catch(e){ return null; }
+}
+function resumeAudioCtx(timeoutMs){
+  // Resolves true once the context is running; false on timeout.
+  if(!audioCtx) return Promise.resolve(false);
+  if(audioCtx.state === "running") return Promise.resolve(true);
+  return new Promise(function(resolve){
+    var done = false;
+    var to = setTimeout(function(){ if(!done){ done = true; resolve(audioCtx.state === "running"); } }, timeoutMs || 2000);
+    function ok(){ if(!done){ done = true; clearTimeout(to); resolve(true); } }
+    try{
+      var p = audioCtx.resume();
+      if(audioCtx.state === "running") ok();
+      else if(p && p.then) p.then(function(){ if(audioCtx.state === "running") ok(); });
+    }catch(e){}
+    setTimeout(function(){ if(audioCtx && audioCtx.state === "running") ok(); }, 60);
+  });
+}
 function ensureAudioGraph(){
+  // Async: resolves to the MediaStreamDestination stream carrying the
+  // clip's audio at full level, or null when Web Audio can't be used.
   var v = state.videoEl;
+  if(!v) return Promise.resolve(null);
+  var g = null;
+  try{ g = wireAudioGraph(v); }catch(e){ g = null; }
+  if(!g) return Promise.resolve(null);
+  if(audioCtx.state === "running") return Promise.resolve(g.dest.stream);
+  return resumeAudioCtx(2000).then(function(running){
+    return running ? g.dest.stream : null;
+  });
+}
+function primeAudioGraph(){
+  // Called from the Play button (a user gesture): wires the graph and
+  // gets the context running early, so by export time the tap is live.
+  var v = state.videoEl; if(!v) return;
+  try{
+    var g = wireAudioGraph(v);
+    if(g && audioCtx && audioCtx.state !== "running") resumeAudioCtx(2000);
+  }catch(e){}
+}
+function captureStreamAudio(){
+  // Fallback tap: the element's own captureStream audio tracks.
+  var v = state.videoEl; if(!v) return null;
+  try{
+    var cs = v.captureStream ? v.captureStream() : (v.mozCaptureStream ? v.mozCaptureStream() : null);
+    if(cs && cs.getAudioTracks && cs.getAudioTracks().length) return cs;
+  }catch(e){}
+  return null;
+}
+function sourceHasAudio(v){
+  // Best-effort "does this clip carry sound at all" — used only to word
+  // the result message honestly, never to block an export.
   if(!v) return null;
   try{
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if(!AC) return null;
-    if(!audioCtx) audioCtx = new AC();
-    if(v._lutAudioDest){
-      // Already routed through the graph: only hand the stream back when
-      // the context is actually running.
-      if(audioCtx.state === "running") return v._lutAudioDest.stream;
-      audioCtx.resume();
-      return null;
-    }
-    if(audioCtx.state !== "running"){
-      // A media element routed into a SUSPENDED AudioContext can freeze
-      // at 0:00 on iOS Safari — the element reports "playing" but its
-      // clock never advances, which hangs the recording forever. Kick a
-      // resume for next time and record this export without the graph
-      // rather than risk the stall.
-      audioCtx.resume();
-      return null;
-    }
-    var srcNode = audioCtx.createMediaElementSource(v);
-    audioDest = audioCtx.createMediaStreamDestination();
-    srcNode.connect(audioDest);
-    srcNode.connect(audioCtx.destination);
-    v._lutAudioDest = audioDest;
-    return audioDest.stream;
-  }catch(e){ return null; }
+    if(v.audioTracks && typeof v.audioTracks.length === "number") return v.audioTracks.length > 0;
+    if(typeof v.mozHasAudio !== "undefined") return !!v.mozHasAudio;
+    if(typeof v.webkitAudioDecodedByteCount !== "undefined") return v.webkitAudioDecodedByteCount > 0;
+  }catch(e){}
+  return null;
+}
+function syncMuteBtn(v){
+  // Once the graph is wired, the speaker gain IS the mute state (it is
+  // restored to the user's own choice when a recording ends).
+  var muted = v._lutSpeakerGain ? v._lutSpeakerGain.gain.value <= 0 : !!v.muted;
+  els.muteBtn.textContent = muted ? "Muted" : "Sound on";
+  els.muteBtn.setAttribute("aria-pressed", muted ? "true" : "false");
 }
 function createVideoGLRenderer(canvas){
   var g = null;
@@ -2021,8 +2138,8 @@ function stopRecording(){
     cancelAnimationFrame(r.raf);
     if(state.videoEl){
       state.videoEl.loop = r.prevLoop;
-      state.videoEl.muted = r.prevMuted;
-      if(r.prevMuted) state.videoEl.setAttribute("muted", ""); else state.videoEl.removeAttribute("muted");
+      restoreExportAudio(state.videoEl, r);
+      syncMuteBtn(state.videoEl);
     }
     els.cancelExportBtn.style.display = "none";
     els.recProgress.style.display = "none";
@@ -2034,6 +2151,18 @@ function stopRecording(){
 els.cancelExportBtn.addEventListener("click", function(){
   if(recording){ recording.cancelled = true; stopRecording(); }
 });
+function restoreExportAudio(v, r){
+  // Undo the export's audio routing: speakers back to the user's own
+  // mute choice. The element itself was never muted (see the audio
+  // note above wireAudioGraph) — only the speaker branch was zeroed.
+  if(v._lutSpeakerGain){
+    try{ v._lutSpeakerGain.gain.value = r.prevUserMuted ? 0 : 1; }catch(e){}
+  } else {
+    v.muted = r.prevMuted;
+    if(r.prevMuted) v.setAttribute("muted", ""); else v.removeAttribute("muted");
+  }
+  try{ v.volume = r.prevVolume; }catch(e){}
+}
 function exportVideo(){
   var v = state.videoEl;
   if(!v || !state.lut || recording) return;
@@ -2043,7 +2172,7 @@ function exportVideo(){
   }
   var mime = pickVideoMime();
   if(!mime){
-    showStatus("This browser offers no video recording format LUT Lab can use. The graded preview still works — try Chrome or Edge on desktop for export.", "error");
+    showStatus("This browser offers no audio-capable video recording format LUT Lab can use, so an export would lose the clip's sound. The graded preview still works — try Chrome or Edge on desktop for export.", "error");
     return;
   }
   var W = state.photo.width, H = state.photo.height;
@@ -2061,38 +2190,79 @@ function exportVideo(){
     showStatus("Couldn't start a renderer for the video export.", "error");
     return;
   }
+  // Audio setup is async now (the AudioContext resume has to be
+  // awaited — sampling it once is how exports lost their sound), so
+  // the recorder is built inside beginRecording once the tap is live.
+  els.downloadBtn.disabled = true;
+  els.downloadBtn.textContent = "Preparing audio…";
+  ensureAudioGraph().then(function(aStream){
+    var audioMode = "none"; // graph | capture | none
+    var audioTracks = [];
+    if(aStream && aStream.getAudioTracks){
+      audioTracks = aStream.getAudioTracks();
+      if(audioTracks.length) audioMode = "graph";
+    }
+    if(audioMode === "none"){
+      var cs = captureStreamAudio();
+      if(cs){
+        audioTracks = cs.getAudioTracks();
+        if(audioTracks.length) audioMode = "capture";
+      }
+    }
+    beginRecording(audioMode, audioTracks);
+  }).catch(function(){ beginRecording("none", []); });
+
+  function beginRecording(audioMode, audioTracks){
   var stream = canvas.captureStream(glr ? 30 : 0);
   var vTrack = stream.getVideoTracks()[0];
-  var aStream = ensureAudioGraph();
-  if(aStream){
-    var aTracks = aStream.getAudioTracks();
-    for(var ai=0; ai<aTracks.length; ai++) stream.addTrack(aTracks[ai]);
+  for(var ai=0; ai<audioTracks.length; ai++){
+    try{ stream.addTrack(audioTracks[ai]); }catch(e){}
   }
+  var hasAudioTrack = stream.getAudioTracks().length > 0;
   var rec;
   try{
-    rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.min(16000000, Math.max(2500000, Math.round(W * H * 4))) });
+    rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.min(16000000, Math.max(2500000, Math.round(W * H * 4))), audioBitsPerSecond: 192000 });
   }catch(e){
     showStatus("Couldn't start recording: " + e.message, "error");
+    els.downloadBtn.disabled = false;
+    updateExportUI();
     return;
   }
   var chunks = [];
   rec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
   var prevTime = v.currentTime, wasPaused = v.paused, prevLoop = v.loop, prevMuted = v.muted;
-  // Export playback ground rules (iOS Safari especially): loop OFF so the
-  // clip can actually end, muted as property AND attribute plus
-  // playsInline so programmatic playback is allowed to advance, and the
-  // element stays attached to the DOM (set up in loadVideoFile). The
-  // user's own mute/loop settings are restored in onstop.
+  var prevVolume = v.volume;
+  var prevUserMuted = v._lutSpeakerGain ? !!v._lutUserMuted : prevMuted;
+  // Export playback ground rules (iOS Safari especially): loop OFF so
+  // the clip can actually end, playsInline so programmatic playback is
+  // allowed to advance, and the element stays attached to the DOM (set
+  // up in loadVideoFile). The element is NOT muted — on WebKit a muted
+  // element feeds silence to the audio tap, which is how the previous
+  // build exported soundless videos. Silence for the room comes from
+  // the Web Audio speaker branch (gain 0) while the record branch
+  // stays at full level. Only the captureStream fallback is audible
+  // during export, and the hint says so before it starts.
   v.loop = false;
-  v.muted = true;
-  v.setAttribute("muted", "");
   v.playsInline = true;
   v.setAttribute("playsinline", "");
   v.pause();
+  if(audioMode === "graph" && v._lutSpeakerGain){
+    try{ v._lutSpeakerGain.gain.value = 0; }catch(e){}
+    v.muted = false;
+    v.removeAttribute("muted");
+    try{ v.volume = 1; }catch(e){}
+  } else {
+    // Fallback / no-graph path: the tap (if any) is the element's own
+    // output, so it must stay unmuted at full volume to record sound.
+    v.muted = false;
+    v.removeAttribute("muted");
+    try{ v.volume = 1; }catch(e){}
+  }
   recording = {
     rec: rec, cancelled: false, failMsg: "", stopping: false,
     raf: 0, timer: 0, cleanup: null,
-    prevLoop: prevLoop, prevMuted: prevMuted,
+    prevLoop: prevLoop, prevMuted: prevMuted, prevVolume: prevVolume, prevUserMuted: prevUserMuted,
+    audioMode: audioMode, hasAudioTrack: hasAudioTrack,
     startAt: Date.now(), lastTime: 0, lastAdvance: Date.now(),
     duration: isFinite(v.duration) && v.duration > 0 ? v.duration : 0
   };
@@ -2103,10 +2273,8 @@ function exportVideo(){
       if(r.timer) clearInterval(r.timer);
     }
     v.loop = prevLoop;
-    v.muted = prevMuted;
-    if(prevMuted) v.setAttribute("muted", ""); else v.removeAttribute("muted");
-    els.muteBtn.textContent = v.muted ? "Muted" : "Sound on";
-    els.muteBtn.setAttribute("aria-pressed", v.muted ? "true" : "false");
+    restoreExportAudio(v, r || { prevMuted: prevMuted, prevVolume: prevVolume, prevUserMuted: prevUserMuted });
+    syncMuteBtn(v);
     try{ v.currentTime = prevTime; }catch(e){}
     if(wasPaused) v.pause();
     els.cancelExportBtn.style.display = "none";
@@ -2135,7 +2303,11 @@ function exportVideo(){
     a.download = baseName(state.photo.name) + "_lutlab_" + state.strength + "pct." + ext;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
-    showStatus("Video downloaded: " + W + "×" + H + " " + ext.toUpperCase() + " at " + state.strength + "% strength (" + fmtBytes(blob.size) + ").", "ok");
+    var audioNote;
+    if(r && r.hasAudioTrack) audioNote = " Sound included.";
+    else if(sourceHasAudio(v) === false) audioNote = " (The source clip has no sound to include.)";
+    else audioNote = " Warning: this browser gave the recording no audio track, so the file has no sound — the clip's own audio couldn't be tapped here.";
+    showStatus("Video downloaded: " + W + "×" + H + " " + ext.toUpperCase() + " at " + state.strength + "% strength (" + fmtBytes(blob.size) + ")." + audioNote, r && r.hasAudioTrack ? "ok" : "");
   };
   var onEnded = function(){ stopRecording(); };
   recording.cleanup = function(){ v.removeEventListener("ended", onEnded); };
@@ -2153,7 +2325,9 @@ function exportVideo(){
   els.downloadBtn.textContent = "● Recording… 0%";
   els.cancelExportBtn.style.display = "";
   els.recProgress.style.display = "";
-  els.exportHint.textContent = "Recording — the clip plays through in real time. Keep this tab open and visible until the bar fills.";
+  els.exportHint.textContent = audioMode === "capture"
+    ? "Recording — the clip plays through in real time, and you'll hear it play: on this browser the sound is captured from the playing clip itself. Keep this tab open and visible until the bar fills."
+    : "Recording — the clip plays through in real time. You won't hear it: its sound is routed into the file, not the speakers. Keep this tab open and visible until the bar fills.";
   updateRecProgress();
   try{ v.currentTime = 0; }catch(e){}
   rec.start(200);
@@ -2169,7 +2343,8 @@ function exportVideo(){
       stopRecording();
     }
   });
-}
+  } // end beginRecording
+} // end exportVideo
 function updateRecProgress(){
   var v = state.videoEl; if(!v) return;
   var d = v.duration || 0;
