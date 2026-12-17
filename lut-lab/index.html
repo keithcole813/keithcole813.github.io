@@ -288,6 +288,17 @@
     .stage-foot{padding:8px 10px}
     .video-bar{padding:8px 10px}
   }
+  /* Recording progress (video export) — sits directly under the Record /
+     Cancel buttons in the export panel so it is visible without scrolling */
+  .rec-progress{margin-top:12px}
+  .rec-track{height:10px; border-radius:999px; background:var(--line); overflow:hidden}
+  .rec-fill{height:100%; width:0%; background:var(--accent); border-radius:999px; transition:width .2s linear}
+  .rec-text{margin-top:6px; font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--muted)}
+  /* The source <video> element lives in the stage, visually hidden: iOS
+     Safari will not reliably advance a media element that is detached
+     from the document, so it must stay attached (but never displayed —
+     the graded canvas is what the user sees). */
+  .media-src{position:absolute; width:2px; height:2px; left:0; top:0; opacity:0; pointer-events:none}
   .status{
     display:none; margin:0 20px; max-width:1400px; margin-inline:auto; padding:0 20px;
   }
@@ -444,6 +455,10 @@
         </div>
         <button class="btn primary block" id="downloadBtn" type="button" disabled>Download graded photo</button>
         <button class="btn block" id="cancelExportBtn" type="button" style="display:none; margin-top:8px">Cancel recording</button>
+        <div class="rec-progress" id="recProgress" style="display:none" role="progressbar" aria-label="Recording progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="rec-track"><div class="rec-fill" id="recFill"></div></div>
+          <div class="rec-text" id="recText">Recording… 0:00 / 0:00 · 0%</div>
+        </div>
         <p style="margin:10px 0 0; font-size:12.5px; color:var(--muted); line-height:1.55" id="exportHint">Load a photo or video and a LUT to enable export.</p>
       </div>
     </section>
@@ -539,7 +554,8 @@ var els = {
   videoBar: $("videoBar"), playBtn: $("playBtn"), scrub: $("scrub"), timeLabel: $("timeLabel"),
   muteBtn: $("muteBtn"), loopBtn: $("loopBtn"),
   photoExportOpts: $("photoExportOpts"), videoExportOpts: $("videoExportOpts"),
-  exportRes: $("exportRes"), cancelExportBtn: $("cancelExportBtn")
+  exportRes: $("exportRes"), cancelExportBtn: $("cancelExportBtn"),
+  recProgress: $("recProgress"), recFill: $("recFill"), recText: $("recText")
 };
 
 function showStatus(msg, kind){
@@ -1336,7 +1352,14 @@ function setPhoto(img, w, h, name, byteSize){
   setMedia(img, w, h, name, byteSize, "photo");
 }
 function setMedia(src, w, h, name, byteSize, type){
-  if(state.videoEl && state.videoEl !== src){ try{ state.videoEl.pause(); }catch(e){} }
+  if(state.videoEl && state.videoEl !== src){
+    try{ state.videoEl.pause(); }catch(e){}
+    if(state.videoEl.parentNode) state.videoEl.parentNode.removeChild(state.videoEl);
+    if(type !== "video"){
+      state.videoEl = null;
+      if(state.videoURL){ URL.revokeObjectURL(state.videoURL); state.videoURL = null; }
+    }
+  }
   state.photo = { img: src, width: w, height: h, name: name };
   state.mediaType = type;
   fbSrcData = null;
@@ -1355,6 +1378,7 @@ function setMedia(src, w, h, name, byteSize, type){
 function clearPhoto(){
   if(state.videoEl){
     try{ state.videoEl.pause(); state.videoEl.removeAttribute("src"); state.videoEl.load(); }catch(e){}
+    if(state.videoEl.parentNode) state.videoEl.parentNode.removeChild(state.videoEl);
     state.videoEl = null;
   }
   if(state.videoURL){ URL.revokeObjectURL(state.videoURL); state.videoURL = null; }
@@ -1439,10 +1463,20 @@ function loadVideoFile(file){
   showStatus("Loading video: " + (file.name || "video") + " …", "");
   if(state.videoURL) URL.revokeObjectURL(state.videoURL);
   var url = URL.createObjectURL(file); state.videoURL = url;
+  var prevEl = state.videoEl;
   var v = document.createElement("video");
   v.playsInline = true;
+  v.setAttribute("playsinline", "");
+  v.setAttribute("webkit-playsinline", "");
   v.preload = "auto";
   v.src = url;
+  // iOS Safari does not reliably advance a media element that is detached
+  // from the document (currentTime can sit at 0:00 while paused reads
+  // false), so the element lives in the stage, visually hidden — the
+  // graded canvas is the visible preview.
+  v.className = "media-src";
+  els.stage.appendChild(v);
+  if(prevEl && prevEl !== v && prevEl.parentNode) prevEl.parentNode.removeChild(prevEl);
   state.videoEl = v;
   wireVideoEvents(v);
   v.addEventListener("loadedmetadata", function(){
@@ -1864,12 +1898,26 @@ function pickVideoMime(){
 function ensureAudioGraph(){
   var v = state.videoEl;
   if(!v) return null;
-  if(v._lutAudioDest) return v._lutAudioDest.stream;
   try{
     var AC = window.AudioContext || window.webkitAudioContext;
     if(!AC) return null;
     if(!audioCtx) audioCtx = new AC();
-    if(audioCtx.state === "suspended") audioCtx.resume();
+    if(v._lutAudioDest){
+      // Already routed through the graph: only hand the stream back when
+      // the context is actually running.
+      if(audioCtx.state === "running") return v._lutAudioDest.stream;
+      audioCtx.resume();
+      return null;
+    }
+    if(audioCtx.state !== "running"){
+      // A media element routed into a SUSPENDED AudioContext can freeze
+      // at 0:00 on iOS Safari — the element reports "playing" but its
+      // clock never advances, which hangs the recording forever. Kick a
+      // resume for next time and record this export without the graph
+      // rather than risk the stall.
+      audioCtx.resume();
+      return null;
+    }
     var srcNode = audioCtx.createMediaElementSource(v);
     audioDest = audioCtx.createMediaStreamDestination();
     srcNode.connect(audioDest);
@@ -1960,14 +2008,27 @@ function drawVideoFrameCPU(cctx, v, W, H){
   cctx.putImageData(imgData, 0, 0);
 }
 function stopRecording(){
-  if(!recording) return;
+  if(!recording || recording.stopping) return;
+  recording.stopping = true;
   var r = recording;
+  if(r.timer){ clearInterval(r.timer); r.timer = 0; }
   if(r.cleanup) r.cleanup();
   if(state.videoEl) state.videoEl.pause();
   try{ r.rec.stop(); }catch(e){
+    // Recorder was already inactive, so onstop will never fire — tear
+    // down here so Cancel / the watchdog always take effect instantly.
     recording = null;
+    cancelAnimationFrame(r.raf);
+    if(state.videoEl){
+      state.videoEl.loop = r.prevLoop;
+      state.videoEl.muted = r.prevMuted;
+      if(r.prevMuted) state.videoEl.setAttribute("muted", ""); else state.videoEl.removeAttribute("muted");
+    }
     els.cancelExportBtn.style.display = "none";
+    els.recProgress.style.display = "none";
     updateExportUI();
+    if(r.failMsg) showStatus(r.failMsg, "error");
+    else if(r.cancelled) showStatus("Video recording cancelled — nothing was downloaded.", "");
   }
 }
 els.cancelExportBtn.addEventListener("click", function(){
@@ -2016,19 +2077,48 @@ function exportVideo(){
   }
   var chunks = [];
   rec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
-  var prevTime = v.currentTime, wasPaused = v.paused, prevLoop = v.loop;
+  var prevTime = v.currentTime, wasPaused = v.paused, prevLoop = v.loop, prevMuted = v.muted;
+  // Export playback ground rules (iOS Safari especially): loop OFF so the
+  // clip can actually end, muted as property AND attribute plus
+  // playsInline so programmatic playback is allowed to advance, and the
+  // element stays attached to the DOM (set up in loadVideoFile). The
+  // user's own mute/loop settings are restored in onstop.
   v.loop = false;
+  v.muted = true;
+  v.setAttribute("muted", "");
+  v.playsInline = true;
+  v.setAttribute("playsinline", "");
   v.pause();
-  recording = { rec: rec, cancelled: false, raf: 0, cleanup: null };
+  recording = {
+    rec: rec, cancelled: false, failMsg: "", stopping: false,
+    raf: 0, timer: 0, cleanup: null,
+    prevLoop: prevLoop, prevMuted: prevMuted,
+    startAt: Date.now(), lastTime: 0, lastAdvance: Date.now(),
+    duration: isFinite(v.duration) && v.duration > 0 ? v.duration : 0
+  };
   rec.onstop = function(){
     var r = recording; recording = null;
-    if(r) cancelAnimationFrame(r.raf);
+    if(r){
+      cancelAnimationFrame(r.raf);
+      if(r.timer) clearInterval(r.timer);
+    }
     v.loop = prevLoop;
+    v.muted = prevMuted;
+    if(prevMuted) v.setAttribute("muted", ""); else v.removeAttribute("muted");
+    els.muteBtn.textContent = v.muted ? "Muted" : "Sound on";
+    els.muteBtn.setAttribute("aria-pressed", v.muted ? "true" : "false");
     try{ v.currentTime = prevTime; }catch(e){}
     if(wasPaused) v.pause();
     els.cancelExportBtn.style.display = "none";
+    els.recProgress.style.display = "none";
     updateExportUI();
     scheduleRender();
+    if(r && r.failMsg){
+      // Stalled or blocked playback: discard whatever was captured and
+      // say so plainly — never leave an endless "Recording…" state.
+      showStatus(r.failMsg, "error");
+      return;
+    }
     if(r && r.cancelled){
       showStatus("Video recording cancelled — nothing was downloaded.", "");
       return;
@@ -2057,21 +2147,59 @@ function exportVideo(){
       drawVideoFrameCPU(cctx, v, W, H);
       if(vTrack && vTrack.requestFrame) vTrack.requestFrame();
     }
-    var d = v.duration || 0;
-    els.exportHint.textContent = "Recording… " + fmtTime(v.currentTime) + (isFinite(d) && d > 0 ? " / " + fmtTime(d) : "") + " — the clip plays through in real time. Keep this tab open and visible.";
     recording.raf = requestAnimationFrame(drawFrame);
   };
   els.downloadBtn.disabled = true;
-  els.downloadBtn.textContent = "● Recording…";
+  els.downloadBtn.textContent = "● Recording… 0%";
   els.cancelExportBtn.style.display = "";
+  els.recProgress.style.display = "";
+  els.exportHint.textContent = "Recording — the clip plays through in real time. Keep this tab open and visible until the bar fills.";
+  updateRecProgress();
   try{ v.currentTime = 0; }catch(e){}
   rec.start(200);
   drawFrame();
+  // Progress + watchdog tick, independent of the frame loop: finishing
+  // must NOT depend on the 'ended' event alone, and a clip whose clock
+  // has frozen must fail loudly instead of recording forever.
+  recording.timer = setInterval(recTick, 250);
   var p = v.play();
   if(p && p.catch) p.catch(function(){
-    showStatus("The browser blocked video playback, so the recording couldn't run. Press Play on the video once, then try the export again.", "error");
-    if(recording){ recording.cancelled = true; stopRecording(); }
+    if(recording){
+      recording.failMsg = "The browser blocked video playback, so the recording couldn't run. Press Play on the video once, then try the export again.";
+      stopRecording();
+    }
   });
+}
+function updateRecProgress(){
+  var v = state.videoEl; if(!v) return;
+  var d = v.duration || 0;
+  var ct = v.currentTime || 0;
+  var pct = (isFinite(d) && d > 0) ? Math.max(0, Math.min(100, Math.round(ct / d * 100))) : 0;
+  els.recFill.style.width = pct + "%";
+  els.recProgress.setAttribute("aria-valuenow", String(pct));
+  els.recText.textContent = "Recording… " + fmtTime(ct) + (isFinite(d) && d > 0 ? " / " + fmtTime(d) + " · " + pct + "%" : "");
+  if(recording) els.downloadBtn.textContent = "● Recording… " + pct + "%";
+}
+function recTick(){
+  if(!recording || recording.stopping) return;
+  var v = state.videoEl; if(!v) return;
+  var now = Date.now();
+  var ct = v.currentTime || 0;
+  if(ct > recording.lastTime + 0.02){
+    recording.lastTime = ct;
+    recording.lastAdvance = now;
+  }
+  updateRecProgress();
+  var d = recording.duration;
+  // End of the clip, polled: 'ended' is a second signal, not the only one.
+  if(v.ended || (d > 0 && ct >= d - 0.15)){ stopRecording(); return; }
+  // Stall watchdog: the clip's clock has not moved for ~2.5s, or the
+  // recording has run well past the clip's length — either way it is
+  // stuck, so stop and say so instead of recording forever.
+  if(now - recording.lastAdvance > 2500 || (d > 0 && now - recording.startAt > (d + 15) * 1000)){
+    recording.failMsg = "Recording stalled — the clip stopped playing, so nothing was saved. Keep LUT Lab on screen for the whole recording and try again.";
+    stopRecording();
+  }
 }
 
 /* Init */
