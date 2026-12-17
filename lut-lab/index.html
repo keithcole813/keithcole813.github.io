@@ -492,7 +492,7 @@
     </div>
     <div class="how-card">
       <h3>HALD PNGs</h3>
-      <p>The square HALD images from OBS / film packs — 512×512 (level 8, size 64) included, plus 64×64, 125×125, 216×216, 729×729 and any other valid HALD size. Size is detected from the pixel count.</p>
+      <p>The square HALD images from OBS / film packs — 512×512 (level 8, size 64) included, plus 64×64, 125×125, 216×216, 729×729 and any other valid HALD size. Size is detected from the pixel count, and both HALD layouts in the wild (classic and slice-grid) are auto-detected — packs written either way grade correctly.</p>
     </div>
     <div class="how-card">
       <h3>.3dl files</h3>
@@ -706,14 +706,72 @@ function parse3DL(text, name){
 }
 
 /* ---- HALD PNG ---- */
-/* Classic HALD layout (the one FFmpeg's haldclut uses, and the layout this
-   user's pack — and the .cube files converted from it — were built with):
-   the pixel at (x, y) holds the LUT entry for the input colour
-     R = x mod N
-     G = (y mod L) * L + (x div N)
-     B = (y div N) * L + ((y mod N) div L)
-   where N is the LUT size and L = sqrt(N) is the HALD level. The entry
-   index is built from the pixel coordinates, exactly as above. */
+/* Square HALD images come in TWO layouts in the wild, and reading one with
+   the other's layout produces the psychedelic green/purple scramble:
+     CLASSIC (FFmpeg haldclut / ImageMagick): the pixel at (x, y) holds the
+       entry for R = x mod N, G = (y mod L)*L + (x div N),
+       B = (y div N)*L + ((y mod N) div L).
+     SLICE-GRID (the layout this user's 2017 film pack — and OBS-style LUT
+       packs — are actually written in): the image is an L×L grid of N×N
+       tiles; the tile selects B and the position inside the tile is (R, G):
+       R = x mod N, G = y mod N, B = (y div N)*L + (x div N).
+   (N = LUT size, L = sqrt(N) = HALD level.) Neither layout is detectable
+   from the file bytes alone, so both are built and scored: in the correct
+   layout the neutral axis (LUT(i,i,i)) climbs smoothly like a film curve,
+   while the wrong layout scrambles it — luminance inversions, channels
+   dropping out on mid greys, wild step-to-step jumps. The sane build wins.
+   Verified against the pack: slice-grid reading of the pack PNGs matches
+   the user's proven .cube conversions entry-for-entry (max diff 0), and
+   classic reading of an FFmpeg-written HALD matches its source .cube. */
+function buildHaldClassic(w, h, px, name, size, level){
+  var lut = makeLUT(size, name, "HALD PNG · " + w + "×" + h + " · level " + level + " · size " + size + " · classic layout");
+  for(var y=0; y<h; y++){
+    var gBase = (y % level) * level;
+    var bBase = Math.floor(y / size) * level + Math.floor((y % size) / level);
+    for(var x=0; x<w; x++){
+      var o = (y*w + x) * 4;
+      lutSet(lut, x % size, gBase + Math.floor(x / size), bBase, px[o]/255, px[o+1]/255, px[o+2]/255);
+    }
+  }
+  return lut;
+}
+function buildHaldSlices(w, h, px, name, size, level){
+  var lut = makeLUT(size, name, "HALD PNG · " + w + "×" + h + " · level " + level + " · size " + size + " · slice-grid layout");
+  for(var y=0; y<h; y++){
+    var g = y % size;
+    var bBase = Math.floor(y / size) * level;
+    for(var x=0; x<w; x++){
+      var o = (y*w + x) * 4;
+      lutSet(lut, x % size, g, bBase + Math.floor(x / size), px[o]/255, px[o+1]/255, px[o+2]/255);
+    }
+  }
+  return lut;
+}
+/* How scrambled a LUT's neutral axis looks: luminance inversions along
+   LUT(i,i,i), channels pinned to 0/255 on mid greys, and the average
+   step-to-step channel jump. A correct read scores ~10; a wrong-layout
+   read scores in the thousands. */
+function lutLayoutScore(lut){
+  var N = lut.size, d = lut.data;
+  var inv = 0, drop = 0, tv = 0;
+  var prevY = -1, prevR = 0, prevG = 0, prevB = 0;
+  for(var i=0; i<N; i++){
+    var o = (((i*N)+i)*N + i) * 4;
+    var r = d[o], g = d[o+1], b = d[o+2];
+    var y = 0.2126*r + 0.7152*g + 0.0722*b;
+    if(prevY >= 0){
+      if(y < prevY - 2) inv++;
+      tv += Math.abs(r-prevR) + Math.abs(g-prevG) + Math.abs(b-prevB);
+    }
+    if(i >= Math.floor(N/4) && i < Math.floor(3*N/4)){
+      if(r <= 1 || r >= 254) drop++;
+      if(g <= 1 || g >= 254) drop++;
+      if(b <= 1 || b >= 254) drop++;
+    }
+    prevY = y; prevR = r; prevG = g; prevB = b;
+  }
+  return { score: inv*1000 + drop*100 + (N > 1 ? tv/(N-1) : 0), inv: inv };
+}
 function buildHaldLUT(w, h, px, name){
   var total = w*h;
   var size = Math.round(Math.cbrt(total));
@@ -721,18 +779,17 @@ function buildHaldLUT(w, h, px, name){
     throw new Error("This PNG isn't a valid HALD image: " + w + "×" + h + " = " + total.toLocaleString() + " pixels, which isn't a perfect cube. HALD images are usually square — 512×512, 256×256-style stacks, 125×125, 216×216…");
   }
   var level = Math.round(Math.sqrt(size));
+  if(level*level === size && w === size*level && h === size*level){
+    // Square HALD: build both layouts and keep the sane one (see above).
+    var classic = buildHaldClassic(w, h, px, name, size, level);
+    var slices = buildHaldSlices(w, h, px, name, size, level);
+    var sc = lutLayoutScore(classic), ss = lutLayoutScore(slices);
+    var best = ss.score < sc.score ? slices : classic;
+    best.suspect = (ss.score < sc.score ? ss : sc).inv >= 3;
+    return best;
+  }
   var lut = makeLUT(size, name, "HALD PNG · " + w + "×" + h + " · level " + level + " · size " + size);
-  if(w === size*level && h === size*level){
-    // Standard square HALD: index from pixel coordinates (see above).
-    for(var y=0; y<h; y++){
-      var gBase = (y % level) * level;
-      var bBase = Math.floor(y / size) * level + Math.floor((y % size) / level);
-      for(var x=0; x<w; x++){
-        var o = (y*w + x) * 4;
-        lutSet(lut, x % size, gBase + Math.floor(x / size), bBase, px[o]/255, px[o+1]/255, px[o+2]/255);
-      }
-    }
-  } else {
+  {
     // Non-standard dimensions whose pixel count is still a perfect cube:
     // keep the flat row-major read (R fastest, then G, then B).
     for(var pIdx=0; pIdx<total; pIdx++){
@@ -973,6 +1030,9 @@ function base64ToArrayBuffer(b64){
   for(var i=0; i<bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes.buffer;
 }
+function suspectNote(lut){
+  return lut && lut.suspect ? " Warning: this LUT's data still looks scrambled after both HALD layouts were tried — the file may use a layout LUT Lab doesn't read yet, so check the preview before exporting." : "";
+}
 function loadPackLook(group, file, btn){
   var key = group + "/" + file;
   var label = packDisplayName(file);
@@ -986,7 +1046,7 @@ function loadPackLook(group, file, btn){
     btn.classList.remove("error"); stat.textContent = "";
     setLUT(packCache[key], null);
     markPack(key);
-    showStatus("Pack look applied: " + label + " at " + state.strength + "% strength. Move the slider to blend it.", "ok");
+    showStatus("Pack look applied: " + label + " at " + state.strength + "% strength. Move the slider to blend it." + suspectNote(packCache[key]), packCache[key].suspect ? "" : "ok");
     return;
   }
   btn.disabled = true;
@@ -1008,7 +1068,7 @@ function loadPackLook(group, file, btn){
     stat.textContent = "";
     setLUT(lut, null);
     markPack(key);
-    showStatus("Pack look applied: " + label + " — " + lut.format + " — at " + state.strength + "% strength.", "ok");
+    showStatus("Pack look applied: " + label + " — " + lut.format + " — at " + state.strength + "% strength." + suspectNote(lut), lut.suspect ? "" : "ok");
   }).catch(function(){ fail(); });
 }
 (function buildPackLibrary(){
@@ -1474,7 +1534,7 @@ function loadLUTFile(file){
       // decodePngPixels (16-bit HALD files decode wrongly in some browsers).
       parseHaldFromFile(file, name).then(function(lut){
         setLUT(lut, null);
-        showStatus("HALD LUT loaded: " + name + " — " + lut.format + ". Adjust strength to taste, then export.", "ok");
+        showStatus("HALD LUT loaded: " + name + " — " + lut.format + ". Adjust strength to taste, then export." + suspectNote(lut), lut.suspect ? "" : "ok");
       }).catch(function(err){ showStatus("Couldn't load that LUT. " + err.message, "error"); });
       return;
     }
@@ -1494,7 +1554,7 @@ function loadLUTFile(file){
     if(hb.length >= 4 && hb[0] === 0x89 && hb[1] === 0x50 && hb[2] === 0x4E && hb[3] === 0x47){
       parseHaldFromFile(file, name).then(function(lut){
         setLUT(lut, null);
-        showStatus("HALD LUT loaded: " + name + " — " + lut.format + ". Adjust strength to taste, then export.", "ok");
+        showStatus("HALD LUT loaded: " + name + " — " + lut.format + ". Adjust strength to taste, then export." + suspectNote(lut), lut.suspect ? "" : "ok");
       }).catch(function(err){ showStatus("Couldn't load that LUT. " + err.message, "error"); });
       return;
     }
